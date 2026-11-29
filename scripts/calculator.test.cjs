@@ -69,8 +69,8 @@ test('タイプ・ゼロの図鑑値・凸と残HPによる攻撃補正', () => 
   const [raid] = rules.resolveParty([{...slot, limitBreak:10}], 'boss');
   assert.equal(ten.hp, 1296e6);
   assert.equal(ten.power, 64.8e6);
-  assert.equal(raid.hp, ten.hp);
-  assert.equal(raid.power, base.power);
+  assert.equal(raid.hp, 72000);
+  assert.equal(raid.power, 4000);
   assert.equal(raid.bossDodge, 0.2);
   for (const unit of [base, ten, raid]) {
     const ally = {...unit, trait:rules.CHARACTERS[unit.character].trait, max:unit.hp};

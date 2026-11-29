@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v19.4</title>
-  <script defer src="../assets/js/locale.js?v=19.4"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=19.4">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=19.4">
+  <title>ボス戦計算機 v19.5</title>
+  <script defer src="../assets/js/locale.js?v=19.5"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.5">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=19.5">
 </head>
 <body>
 <main class="wrap">
@@ -16,7 +16,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v19.4</span></h1>
+    <h1>ボス戦計算機 <span class="version">v19.5</span></h1>
     <div class="muted" data-en="Estimate clear times for all four difficulties. Assumes every monster survives.">4つの難易度の予想討伐時間を比較します。味方が倒されない前提の計算です。</div>
   </section>
   <section class="panel">
@@ -27,23 +27,32 @@
     <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
   </section>
   <section class="panel">
+    <h2 data-en="Party stats">編成のステータス</h2>
+    <div class="stats">
+      <div class="stat"><div class="small" data-en="Total DPS on the voting screen">投票画面の「合計DPS」</div><div class="value" id="attack">0</div></div>
+      <div class="stat"><div class="small" data-en="Your expected damage per second">自分の秒間ダメージ（期待値）</div><div class="value" id="dps">0</div></div>
+      <div class="stat"><div class="small" data-en="Party HP in boss battles">ボス戦の合計HP</div><div class="value" id="hp">0</div></div>
+    </div>
+    <p class="note" data-en="Voting uses the sum of individual boss attack values. Damage per second includes your dice multiplier and damage traits, with one attack every 2 seconds.">投票画面の値は、各キャラのボス攻撃力を合計したものです。秒間ダメージは2秒に1回の攻撃として、出目と火力特性を含めて計算します。</p>
+  </section>
+  <section class="panel">
     <h2 data-en="Estimated clear times">難易度別の予想討伐時間</h2>
     <div class="grid boss-controls">
       <div class="field"><label for="players" data-en="Players">参加人数</label><select id="players"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
-      <div class="field"><label for="other" data-en="Combined DPS of other players">他プレイヤーの合計DPS</label><input type="number" id="other" min="0" step="any" value="0" disabled></div>
+      <div class="field"><label for="dice" data-en="Your dice multiplier">自分の出目倍率</label><select id="dice">
+        <option value="1" data-en="×1.0 · total 4–6">×1.0（合計4〜6）</option>
+        <option value="1.4" data-en="×1.4 · total 7–9">×1.4（合計7〜9）</option>
+        <option value="1.8" data-en="×1.8 · total 10–12">×1.8（合計10〜12）</option>
+        <option value="2.2" data-en="×2.2 · total 13–15">×2.2（合計13〜15）</option>
+        <option value="2.6" data-en="×2.6 · total 16–17">×2.6（合計16〜17）</option>
+        <option value="3" data-en="×3.0 · triples">×3.0（ゾロ目）</option>
+      </select></div>
+      <div class="field"><label for="other" data-en="Other players’ combined damage per second (including dice)">他の参加者の秒間ダメージ合計（出目込み）</label><input type="number" id="other" min="0" step="any" value="0" disabled></div>
     </div>
+    <p class="note" id="vote-guide" aria-live="polite"></p>
     <div class="stats boss-results" id="results" aria-live="polite"></div>
     <p class="muted" id="hp-note"></p>
     <details class="boss-hp"><summary data-en="Adjust boss HP">ボスHPを調整</summary><div class="grid boss-hp-grid" id="hp-fields"></div><button type="button" id="reset-hp" data-en="Restore default HP">HPを初期値に戻す</button></details>
-  </section>
-  <section class="panel">
-    <h2 data-en="Party stats">編成のステータス</h2>
-    <div class="stats">
-      <div class="stat"><div class="small" data-en="Total attack">合計攻撃力</div><div class="value" id="attack">0</div></div>
-      <div class="stat"><div class="small" data-en="Your expected DPS">自分の期待DPS</div><div class="value" id="dps">0</div></div>
-      <div class="stat"><div class="small" data-en="Total party HP">合計HP</div><div class="value" id="hp">0</div></div>
-    </div>
-    <p class="note" id="trait-note"></p>
   </section>
   <section class="panel">
     <h2 data-en="Calculation assumptions">計算条件</h2>
@@ -52,8 +61,8 @@
     <p class="muted" data-en="Illusion variant offsets are provisional except for measured awakened Labril. Boss HP defaults use measured values where available; some multiplayer values are estimates. Party settings are saved separately from the stage calculator.">幻の変異補正は実測済みの覚醒ラブリルを除き暫定です。ボスHPは実測値優先、一部の人数は推定値です。編成はステージ側とは別に自動保存します。</p>
   </section>
 </main>
-<script defer src="../assets/js/characters.js?v=19.4"></script>
-<script defer src="../assets/js/boss-model.js?v=19.4"></script>
-<script defer src="../assets/js/boss.js?v=19.4"></script>
+<script defer src="../assets/js/characters.js?v=19.5"></script>
+<script defer src="../assets/js/boss-model.js?v=19.5"></script>
+<script defer src="../assets/js/boss.js?v=19.5"></script>
 </body>
 </html>

@@ -1,6 +1,8 @@
 // Shared by the calculator, image import and catalog validation.
 function createMoncolleCharacters(data) {
   'use strict';
+  const bossRules = typeof module === 'object' && module.exports
+    ? require('./boss-model.js') : globalThis.moncolleBossModel;
 
   const CHARACTERS = data.traits;
   const MUTATIONS = data.mutations;
@@ -75,18 +77,23 @@ function createMoncolleCharacters(data) {
   }
   function levelGrowth(level) { return 1 + ((Number(level) || 1) - 1) / 20; }
   function attackAtLevel(entry, mutation, level, limitBreak, paired, enemyType = 'stage') {
+    if (enemyType === 'boss') {
+      return bossRules.characterStats(entry, {mutation, level}, paired, 0).attack;
+    }
     // Paired Lv120/125 at 10 limit breaks display 104.7M/108.5M.
     const base = paired && (entry.id === 'mikon' || entry.id === 'ponja') ? data.pairedStats.attack : entry.attack;
     const form = {category:entry.category, mutation, limitBreak};
-    return base * levelGrowth(level) * mutationMultiplier(form)
-      * (enemyType === 'boss' ? 1 : limitBreakMultiplier(form));
+    return base * levelGrowth(level) * mutationMultiplier(form) * limitBreakMultiplier(form);
   }
   function bossDodgeRate(c) { return BOSS_MODEL.dodgePerLimitBreak * limitBreakCount(c); }
-  function resolveParty(chars, enemyType = 'normal') {
-    const mikonIndexes = chars.map((c,i) => c.category === 'legend' && c.catalogId === 'mikon' ? i : -1).filter(i => i >= 0);
-    const ponjaIndexes = chars.map((c,i) => c.category === 'legend' && c.catalogId === 'ponja' ? i : -1).filter(i => i >= 0);
+  function pairedSlots(chars) {
+    const mikonIndexes = chars.flatMap((c,i) => c.catalogId === 'mikon' ? [i] : []);
+    const ponjaIndexes = chars.flatMap((c,i) => c.catalogId === 'ponja' ? [i] : []);
     const pairCount = Math.min(mikonIndexes.length, ponjaIndexes.length);
-    const truePowerIndexes = new Set([...mikonIndexes.slice(0,pairCount), ...ponjaIndexes.slice(0,pairCount)]);
+    return new Set([...mikonIndexes.slice(0,pairCount), ...ponjaIndexes.slice(0,pairCount)]);
+  }
+  function resolveParty(chars, enemyType = 'normal') {
+    const truePowerIndexes = pairedSlots(chars);
     return chars.map((c,index) => {
       const entry = CATALOG_BY_ID[c.catalogId];
       const levelMultiplier = levelGrowth(c.level);
@@ -95,8 +102,9 @@ function createMoncolleCharacters(data) {
         const baseHp = truePair ? data.pairedStats.hp : entry.hp;
         const growthMultiplier = levelMultiplier * mutationMultiplier(c);
         const limitMultiplier = limitBreakMultiplier(c);
-        const power = attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair, enemyType);
-        return { power, hp:baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, bossDodge:bossDodgeRate(c) };
+        const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c)) : null;
+        const power = raid?.attack ?? attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair);
+        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, bossDodge:bossDodgeRate(c) };
       }
       if (Object.hasOwn(categories, c.category)) {
         return { power:0, hp:0, type:attackType(c.category), character:'none', name:'未選択', truePair:false, bossDodge:bossDodgeRate(c) };
@@ -109,7 +117,7 @@ function createMoncolleCharacters(data) {
   }
 
   return { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, attackType, supportsLimitBreak,
-    catalogEntries, catalogLabel, formatStat, attackAtLevel, resolveParty };
+    catalogEntries, catalogLabel, formatStat, attackAtLevel, pairedSlots, resolveParty };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleCharacters;

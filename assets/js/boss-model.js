@@ -1,40 +1,69 @@
-// Boss-only rules. Do not reuse stage stat growth here.
-(function(root){
+// Boss HP and attack use their own stat scale.
+(function(root) {
   'use strict';
-  const equivalents = Object.freeze({gomera:40,nyarowin:50,kabochild:50,doppa:50,awakenedNyarowin:60,charlotte:60,kyonshina:62,mikon:62,ponja:62,yamata:70,lovril:70,jk:71,ayatsuritch:72,kubinight:73,kingNidra:76,typeZero:80});
+  const equivalents = Object.freeze({
+    gomera:40, nyarowin:50, kabochild:50, doppa:50, awakenedNyarowin:60,
+    charlotte:60, kyonshina:62, mikon:62, ponja:62, yamata:70, lovril:70,
+    jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
+  });
   const difficulties = [
-    {name:'初級',en:'Beginner',hp:[147000,294000,441000,588000],estimated:[false,true,false,true]},
-    {name:'中級',en:'Intermediate',hp:[390000,780000,1170000,1560000],estimated:[false,false,false,true]},
-    {name:'上級',en:'Advanced',hp:[1330000,2666650,4003300,5339950],estimated:[false,false,true,false]},
-    {name:'最高',en:'Highest',hp:[3979800,7521822,11063844,14753400],estimated:[false,false,false,false]},
+    {name:'初級', en:'Beginner', hp:[147000,294000,441000,588000], estimated:[false,true,false,true], voteThreshold:2874},
+    {name:'中級', en:'Intermediate', hp:[390000,780000,1170000,1560000], estimated:[false,false,false,true], voteThreshold:6045},
+    {name:'上級', en:'Advanced', hp:[1330000,2666650,4003300,5339950], estimated:[false,false,false,false], voteThreshold:14901},
+    {name:'最高', en:'Highest', hp:[3979800,7521822,11063844,14753400], estimated:[false,false,false,false], voteThreshold:36000},
   ];
-  const bounded = (x,min,max) => Math.max(min,Math.min(max,Math.round(Number(x)||min)));
-  function baseAttack(n){const x=(n-1)/79;return 250+500*x+1250*x**6;}
-  function levelFactor(level){const l=bounded(level,1,150);return l<=100?1+(l-1)/99:l/50;}
-  function resolveParty(chars,rules){
-    const entries=chars.map(c=>rules.CATALOG_BY_ID[c.catalogId]);
-    const m=entries.flatMap((e,i)=>e?.id==='mikon'?[i]:[]),p=entries.flatMap((e,i)=>e?.id==='ponja'?[i]:[]);
-    const k=Math.min(m.length,p.length),paired=new Set([...m.slice(0,k),...p.slice(0,k)]);
-    return chars.map((c,i)=>{
-      const e=entries[i]; if(!e)return {hp:0,attack:0,expected:0,paired:false};
-      let n=e.category==='normal'?e.no:paired.has(i)?72:equivalents[e.id];
-      // Awakened Labril matches rainbow No.72 in measured Lv150 data.
-      // Dark +1 and other illusion forms use the same provisional index offset.
-      if(e.category==='illusion')n+=({normal:0,dark:1,awakened:2}[c.mutation]||0);
-      if(!Number.isFinite(n))return {hp:0,attack:0,expected:0,unsupported:true};
-      const m=e.category==='normal'?({normal:1,shiny:1.25,dark:1.5,rainbow:2}[c.mutation]||1):2;
-      const f=levelFactor(c.level),b=rules.supportsLimitBreak(e.category)?bounded(c.limitBreak,0,10):0;
-      const a=baseAttack(n),attack=a*m*f,hp=(8000+8*a)*m*(0.6+0.4*f)*(1+0.05*b);
-      const damageMultiplier=e.id==='yamata'?1.5:e.id==='kingNidra'?1.15:1;
-      return {hp,attack,expected:attack*damageMultiplier,paired:paired.has(i),damageMultiplier,provisional:e.category==='illusion'&&c.mutation!=='normal'&&!(e.id==='lovril'&&c.mutation==='awakened')};
+  const attackInterval = 2;
+  const diceMultipliers = [1, 1.4, 1.8, 2.2, 2.6, 3];
+  const bounded = (value,min,max) => Math.max(min,Math.min(max,Math.round(Number(value)||min)));
+  function baseAttack(number) {
+    const x = (number - 1) / 79;
+    return 250 + 500*x + 1250*x**6;
+  }
+  function levelFactor(level) {
+    const lv = bounded(level,1,150);
+    return lv <= 100 ? 1 + (lv-1)/99 : lv/50;
+  }
+  function characterStats(entry, slot, paired, limitBreak) {
+    if (!entry) return {hp:0, attack:0, expected:0, paired:false};
+    let number = entry.category === 'normal' ? entry.no : paired ? 72 : equivalents[entry.id];
+    if (entry.category === 'illusion') number += ({dark:1, awakened:2}[slot.mutation] || 0);
+    if (!Number.isFinite(number)) return {hp:0, attack:0, expected:0, paired:false, unsupported:true};
+
+    const form = entry.category === 'normal'
+      ? ({shiny:1.25, dark:1.5, rainbow:2}[slot.mutation] || 1) : 2;
+    const attackBase = baseAttack(number);
+    const growth = levelFactor(slot.level);
+    const attack = attackBase * form * growth;
+    const hp = (8000 + 8*attackBase) * form * (0.6 + 0.4*growth) * (1 + 0.05*limitBreak);
+    const damageMultiplier = {yamata:1.5, kingNidra:1.15}[entry.id] || 1;
+    const provisional = entry.category === 'illusion' && ['dark','awakened'].includes(slot.mutation)
+      && !(entry.id === 'lovril' && slot.mutation === 'awakened');
+    return {hp, attack, expected:attack*damageMultiplier, paired, damageMultiplier, provisional};
+  }
+  function resolveParty(chars, rules) {
+    const paired = rules.pairedSlots(chars);
+    return chars.map((slot, i) => {
+      const entry = rules.CATALOG_BY_ID[slot.catalogId];
+      const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
+      return characterStats(entry,slot,paired.has(i),breaks);
     });
   }
-  function totals(rows){return rows.reduce((acc,r)=>({attack:acc.attack+r.attack,expected:acc.expected+r.expected,hp:acc.hp+r.hp}),{attack:0,expected:0,hp:0});}
-  function estimate(hp,ownExpected,otherDps=0){
-    const damage=ownExpected+otherDps*2;
-    if(!(hp>0)||!(damage>0)||!Number.isFinite(hp)||!Number.isFinite(damage))return null;
-    const attacks=Math.ceil(hp/damage);return {attacks,seconds:attacks*2,dps:damage/2};
+  function totals(rows) {
+    // The vote screen adds the individually rounded attacks. Keep full precision for damage.
+    return rows.reduce((sum,row) => ({
+      attack:sum.attack + Math.round(row.attack),
+      expected:sum.expected + row.expected,
+      hp:sum.hp + Math.round(row.hp),
+    }), {attack:0, expected:0, hp:0});
   }
-  const api={equivalents,difficulties,baseAttack,levelFactor,resolveParty,totals,estimate};
-  if(typeof module==='object'&&module.exports)module.exports=api;else root.moncolleBossModel=api;
-})(typeof globalThis==='object'?globalThis:this);
+  function estimate(hp, ownExpected, otherDps=0, dice=1) {
+    // Other players' input is already damage per second, including their own dice.
+    const damage = ownExpected*dice + otherDps*attackInterval;
+    if (!(hp>0) || !(damage>0) || !Number.isFinite(hp) || !Number.isFinite(damage)) return null;
+    const attacks = Math.ceil(hp/damage);
+    return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
+  }
+  const api = {equivalents, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, totals, estimate};
+  if (typeof module==='object' && module.exports) module.exports=api;
+  else root.moncolleBossModel=api;
+})(typeof globalThis==='object' ? globalThis : this);
