@@ -32,6 +32,7 @@ function initializeMoncolleImageImport(api) {
   let openCvUnavailable = false;
   let visionPromise = null;
   let recognized = [];
+  let recognitionEngine = "";
   let cropWasAdjusted = false;
   let autoCropRefined = false;
   let smallRow = null;
@@ -49,7 +50,7 @@ function initializeMoncolleImageImport(api) {
   window.addEventListener('moncolle-language', () => {
     if (lastStatus) setStatus(...lastStatus);
     if (recognized.length && !resultsBox.hidden) {
-      reconcileParty();
+      if (recognitionEngine !== "Gemini") reconcileParty();
       renderResults();
     }
   });
@@ -1070,6 +1071,7 @@ function initializeMoncolleImageImport(api) {
 
   function renderResults() {
     resultRows.replaceChildren();
+    byId("partyImageEngine").textContent = recognitionEngine ? t("認識エンジン：{0}", recognitionEngine) : "";
     recognized.forEach((item, index) => {
       const row = document.createElement('div');
       row.className = 'image-result-row';
@@ -1142,7 +1144,7 @@ function initializeMoncolleImageImport(api) {
         item.level = observation.level?.quality >= 0.7 ? observation.level.value : '';
         level.value = String(item.level);
         edited();
-        reconcileParty();
+        if (recognitionEngine !== "Gemini") reconcileParty();
         renderResults();
         resultRows.children[index]?.querySelector('.import-catalog')?.focus();
       });
@@ -1159,11 +1161,46 @@ function initializeMoncolleImageImport(api) {
     resultsBox.hidden = false;
   }
 
+  async function tryGemini() {
+    const endpoint = window.moncolleGeminiEndpoint;
+    if (!endpoint || !window.moncolleGemini) return false;
+    setStatus('Gemini AIで画像を解析しています…');
+    const canvas = document.createElement('canvas');
+    const cropped = cropWasAdjusted || effectiveMode() === 'party';
+    const rect = cropped ? cropRect() : {x:0,y:0,width:sourceImage.naturalWidth,height:sourceImage.naturalHeight};
+    drawCropToCanvas(canvas, rect, Math.max(1, Math.min(rect.width, 2200, 2200*rect.width/rect.height)));
+    const data = canvas.toDataURL('image/jpeg', .92).split(',')[1];
+    const rows = await window.moncolleGemini.recognize(endpoint, data, cropped ? 'party' : 'full', api);
+    const mikons=rows.map((r,i)=>r.catalogId==='mikon'?i:-1).filter(i=>i>=0);
+    const ponjas=rows.map((r,i)=>r.catalogId==='ponja'?i:-1).filter(i=>i>=0);
+    const pairs=Math.min(mikons.length,ponjas.length);
+    const paired=new Set([...mikons.slice(0,pairs),...ponjas.slice(0,pairs)]);
+    recognized = rows.map((row,i) => {
+      const entry=byCatalogId.get(row.catalogId);
+      const attack=window.moncolleConsensus.attackObservation(row.attack,'');
+      const expected=api.attackAtLevel(entry,row.mutation,row.level,row.limitBreak,paired.has(i));
+      if (!attack?.value || expected < attack.value-attack.step*.05 || expected >= attack.value+attack.step*1.05) throw Error('Attack verification failed');
+      return {...row, edited:false, observation:{names:{[entry.id]:1},identity:entry.id,level:{value:row.level,quality:1},limit:{value:row.limitBreak,quality:1},mutations:{[entry.id]:{value:row.mutation,quality:1}},attack},verdict:{id:entry.id,evidence:[],candidates:[],inferred:[],detail:'Gemini'}};
+    });
+    recognitionEngine='Gemini';
+    renderResults();
+    setStatus('Gemini AIで解析しました。内容を確認して編成へ反映してください。');
+    return true;
+  }
+
   async function analyzeImage() {
     if (!sourceImage) return;
     analyzeButton.disabled = true;
     resultsBox.hidden = true;
+    const controls=[fileInput,modeInput,autoCropButton,...Object.values(cropInputs)].filter(Boolean);
+    const prior=controls.map(c=>c.disabled);
+    controls.forEach(c=>c.disabled=true);
+    recognitionEngine='';
+    recognized=[];
     try {
+      try { if (await tryGemini()) return; }
+      catch (error) { console.warn('Gemini fallback',error); setStatus('Geminiを利用できないため、ブラウザ内で解析します…'); }
+      recognitionEngine='OCR / ONNX';
       if (effectiveMode() === 'full' && !cropWasAdjusted && !autoCropRefined) {
         setStatus('画像モデルで編成部分を自動検出しています…');
         try {
@@ -1311,6 +1348,7 @@ function initializeMoncolleImageImport(api) {
       console.error(error);
       setStatus('解析に失敗しました：{0}', error.message);
     } finally {
+      controls.forEach((c,i)=>c.disabled=prior[i]);
       analyzeButton.disabled = false;
     }
   }

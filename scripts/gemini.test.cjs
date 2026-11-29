@@ -1,0 +1,6 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {validate,recognize}=require('../assets/js/gemini-import.js');
+const api={catalog:[{id:'lovril',category:'illusion'}],mutations:{illusion:[{id:'awakened'}]},supportsLimitBreak:()=>true};
+const row={catalogId:'lovril',mutation:'awakened',level:101,limitBreak:2,attack:'66.3M'};const good={chars:Array.from({length:7},()=>({...row}))};
+test('accept valid seven slots',()=>assert.equal(validate(good,api).length,7));
+test('reject invalid rows and length',()=>{for(const patch of [{level:151},{limitBreak:-1},{catalogId:'fake'},{mutation:'rainbow'},{level:null}])assert.throws(()=>validate({chars:[{...row,...patch},...good.chars.slice(1)]},api));assert.throws(()=>validate({chars:[]},api));});
+test('success, invalid JSON, 429 cooldown',async()=>{const call=fetcher=>recognize('https://example.test','abc','full',api,fetcher);assert.equal((await call(async()=>Response.json(good))).length,7);await assert.rejects(call(async()=>new Response('bad')));await assert.rejects(call(async()=>new Response('',{status:429,headers:{'Retry-After':'60'}})));let called=false;await assert.rejects(call(async()=>{called=true;return Response.json(good)}));assert.equal(called,false);});
