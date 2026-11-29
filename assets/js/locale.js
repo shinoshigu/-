@@ -2,11 +2,11 @@
 const moncolleLocale = (() => {
   'use strict';
   const english = {
-    "認識エンジン：{0}": "Recognition engine: {0}",
-    "Gemini AIで画像を解析しています…": "Analyzing with Gemini AI…",
-    "Geminiを利用できないため、ブラウザ内で解析します…": "Gemini unavailable; analyzing in your browser…",
-    "Gemini AIで解析しました。内容を確認して編成へ反映してください。": "Gemini analysis complete. Verify before applying.",
-    "Gemini設定時は解析ボタンを押すと画像をCloudflareとGoogleへ送信します。無料APIではサービス改善に利用される場合があります。利用不可の場合はブラウザ内で解析します。個人情報を含む画像は送信しないでください。": "When Gemini is configured, Analyze sends the image to Cloudflare and Google. Free API data may be used to improve services. Browser recognition is used when unavailable. Do not submit personal information.",
+    "画像を読み取れませんでした。": "Unable to read the image.",
+    "画像認識には外部サービスを使用する場合があります。送信された画像は外部サービスの品質改善に利用される場合があります。個人情報を含む画像の使用はお控えください。": "Image recognition may use external services. Submitted images may be used to improve those services. Please avoid images containing personal information.",
+    "画像を解析しています…": "Analyzing image…",
+    "解析の準備中… {0}%": "Preparing analysis… {0}%",
+    "攻撃力または変異を確認してください": "Check the attack or mutation",
     "計算機の切り替え": "Calculators",
     "最適ステージ・予想時給計算機": "Best Stage & Gem Rate Calculator",
     "ボス戦計算機": "Boss Battle Calculator",

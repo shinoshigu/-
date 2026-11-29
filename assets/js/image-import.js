@@ -184,12 +184,12 @@ function initializeMoncolleImageImport(api) {
 
   async function getOcrWorker() {
     if (ocrWorker) return ocrWorker;
-    setStatus('初回用のOCRデータを読み込んでいます…');
+    setStatus('画像を解析しています…');
     await loadScript('https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js', () => Boolean(window.Tesseract));
     ocrWorker = await window.Tesseract.createWorker(['jpn', 'eng'], 1, {
       logger(message) {
         if (!message.progress) return;
-        setStatus('OCR準備中… {0}%', Math.round(message.progress * 100));
+        setStatus('解析の準備中… {0}%', Math.round(message.progress * 100));
       },
     });
     await ocrWorker.setParameters({
@@ -204,7 +204,7 @@ function initializeMoncolleImageImport(api) {
     if (openCvUnavailable) throw new Error('OpenCVはこの環境では利用できません');
     if (openCvPromise) return openCvPromise;
     openCvPromise = (async () => {
-      setStatus('画像を整えるOpenCVを読み込んでいます…');
+      setStatus('画像を解析しています…');
       await loadScript('https://docs.opencv.org/4.x/opencv.js', () => Boolean(window.cv));
       if (window.cv && typeof window.cv.then === 'function') window.cv = await window.cv;
       if (window.cv?.Mat) return window.cv;
@@ -233,7 +233,7 @@ function initializeMoncolleImageImport(api) {
   async function getVisionModel() {
     if (visionPromise) return visionPromise;
     visionPromise = (async () => {
-      setStatus('キャラ画像の判定モデルを読み込んでいます…');
+      setStatus('画像を解析しています…');
       await loadScript(`${VISION_RUNTIME}ort.min.js`, () => Boolean(window.ort?.InferenceSession));
       window.ort.env.wasm.numThreads = 1;
       window.ort.env.wasm.wasmPaths = VISION_RUNTIME;
@@ -1041,7 +1041,7 @@ function initializeMoncolleImageImport(api) {
   }
 
   function readyToApply(item) {
-    return Boolean(item.catalogId && item.mutation && validInteger(item.level, 1, 150) && validInteger(item.limitBreak, 0, 10));
+    return Boolean((!item.needsReview || item.edited) && item.catalogId && item.mutation && validInteger(item.level, 1, 150) && validInteger(item.limitBreak, 0, 10));
   }
 
   function updateApplyButton() {
@@ -1071,7 +1071,7 @@ function initializeMoncolleImageImport(api) {
 
   function renderResults() {
     resultRows.replaceChildren();
-    byId("partyImageEngine").textContent = recognitionEngine ? t("認識エンジン：{0}", recognitionEngine) : "";
+
     recognized.forEach((item, index) => {
       const row = document.createElement('div');
       row.className = 'image-result-row';
@@ -1164,7 +1164,7 @@ function initializeMoncolleImageImport(api) {
   async function tryGemini() {
     const endpoint = window.moncolleGeminiEndpoint;
     if (!endpoint || !window.moncolleGemini) return false;
-    setStatus('Gemini AIで画像を解析しています…');
+    setStatus('画像を解析しています…');
     const canvas = document.createElement('canvas');
     const cropped = cropWasAdjusted || effectiveMode() === 'party';
     const rect = cropped ? cropRect() : {x:0,y:0,width:sourceImage.naturalWidth,height:sourceImage.naturalHeight};
@@ -1178,13 +1178,14 @@ function initializeMoncolleImageImport(api) {
     recognized = rows.map((row,i) => {
       const entry=byCatalogId.get(row.catalogId);
       const attack=window.moncolleConsensus.attackObservation(row.attack,'');
-      const expected=api.attackAtLevel(entry,row.mutation,row.level,row.limitBreak,paired.has(i));
-      if (!attack?.value || expected < attack.value-attack.step*.05 || expected >= attack.value+attack.step*1.05) throw Error('Attack verification failed');
-      return {...row, edited:false, observation:{names:{[entry.id]:1},identity:entry.id,level:{value:row.level,quality:1},limit:{value:row.limitBreak,quality:1},mutations:{[entry.id]:{value:row.mutation,quality:1}},attack},verdict:{id:entry.id,evidence:[],candidates:[],inferred:[],detail:'Gemini'}};
+      const form=entry?window.moncolleGemini.inferMutation(api,entry,row,attack,paired.has(i)):{mutation:'',warning:true};
+      const mutation=form.mutation;
+      return {...row,mutation,needsReview:form.warning,edited:false,observation:{names:entry?{[entry.id]:1}:{},identity:entry?.id||'',level:{value:row.level,quality:row.level===''?0:1},limit:{value:row.limitBreak,quality:row.limitBreak===''?0:1},mutations:entry?{[entry.id]:{value:mutation,quality:mutation?1:0}}:{},attack},verdict:{id:entry?.id||'',evidence:[],candidates:[],inferred:form.inferred?['変異']:[],reason:form.warning?t('攻撃力または変異を確認してください'):'',detail:''}};
     });
     recognitionEngine='Gemini';
+    console.info('Image recognition: Gemini');
     renderResults();
-    setStatus('Gemini AIで解析しました。内容を確認して編成へ反映してください。');
+    setStatus('解析しました。要確認の枠は、候補と画像を見比べて選べます。');
     return true;
   }
 
@@ -1199,8 +1200,9 @@ function initializeMoncolleImageImport(api) {
     recognized=[];
     try {
       try { if (await tryGemini()) return; }
-      catch (error) { console.warn('Gemini fallback',error); setStatus('Geminiを利用できないため、ブラウザ内で解析します…'); }
+      catch (error) { console.warn('Gemini fallback',error); setStatus('画像を解析しています…'); }
       recognitionEngine='OCR / ONNX';
+      console.info('Image recognition: OCR / ONNX');
       if (effectiveMode() === 'full' && !cropWasAdjusted && !autoCropRefined) {
         setStatus('画像モデルで編成部分を自動検出しています…');
         try {
@@ -1346,7 +1348,7 @@ function initializeMoncolleImageImport(api) {
       setStatus('解析しました。要確認の枠は、候補と画像を見比べて選べます。');
     } catch (error) {
       console.error(error);
-      setStatus('解析に失敗しました：{0}', error.message);
+      setStatus('画像を読み取れませんでした。');
     } finally {
       controls.forEach((c,i)=>c.disabled=prior[i]);
       analyzeButton.disabled = false;
