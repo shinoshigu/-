@@ -15,7 +15,7 @@
   async function recognize(endpoint, image, mode, api, fetcher=fetch) {
     if (!endpoint || Date.now()<blockedUntil) throw Error('Gemini unavailable');
     const controller = new AbortController();
-    const timeout = setTimeout(()=>controller.abort(), 15000);
+    const timeout = setTimeout(()=>controller.abort(), 50000);
     try {
       const response = await fetcher(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image,mode}),signal:controller.signal,cache:'no-store'});
       if (!response.ok) {
