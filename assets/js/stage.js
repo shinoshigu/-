@@ -87,16 +87,11 @@ function initializeMoncolleStage(rules) {
   const $ = id => document.getElementById(id);
   const charsEl = $('chars');
   const characterOptions = () => Object.entries(CHARACTERS).map(([id,c]) => `<option value="${id}">${t(c.label)}</option>`).join('');
-  function renderCatalogLists() {
-    $('catalog-lists').replaceChildren();
-    for (const category of Object.keys(CATEGORY_LABELS)) {
-      const list = document.createElement('datalist');
-      list.id = 'catalog-' + category;
-      for (const entry of catalogEntries(category)) list.append(new Option(catalogLabel(entry), catalogLabel(entry)));
-      $('catalog-lists').append(list);
-    }
-  }
-  renderCatalogLists();
+  const closeCatalog = initializeCatalogPicker(charsEl, catalogEntries, catalogLabel, i => state.chars[i], (i,entry) => {
+    state.chars[i].catalogId = entry.id;
+    updateDerivedRows();
+    save();
+  });
   for (const [unit] of [...GEM_UNITS].reverse()) $('targetUnit').add(new Option(unit, unit));
 
   function escapeAttribute(value) {
@@ -112,12 +107,13 @@ function initializeMoncolleStage(rules) {
     charsEl.querySelectorAll('[data-derived]').forEach(el => { el.innerHTML = derivedHtml(resolved[Number(el.dataset.derived)]); });
   }
   function renderCharacterRows() {
+    closeCatalog();
     const resolved = resolveParty(state.chars, state.enemyType);
     charsEl.innerHTML = state.chars.map((c,i) => {
       const entries = catalogEntries(c.category);
       const entry = CATALOG_BY_ID[c.catalogId];
       const searchValue = entry ? catalogLabel(entry) : '';
-      const catalogField = entries.length ? `<input type="search" list="catalog-${c.category}" value="${escapeAttribute(searchValue)}" placeholder="${t('名前・No.で検索')}" aria-label="${t('キャラ{0}のキャラ名', i+1)}" data-i="${i}" data-role="catalog">`
+      const catalogField = entries.length ? `<span class="catalog-picker"><input type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" value="${escapeAttribute(searchValue)}" placeholder="${t('名前・No.で検索')}" aria-label="${t('キャラ{0}のキャラ名', i+1)}" data-i="${i}" data-role="catalog"></span>`
         : `<input value="${t('手動入力')}" aria-label="${t('キャラ{0}の入力方式', i+1)}" disabled>`;
       const mutations = MUTATIONS[c.category];
       const mutationField = mutations ? `<select aria-label="${t('キャラ{0}の変異', i+1)}" data-i="${i}" data-k="mutation">${Object.entries(mutations).map(([id,[label]])=>`<option value="${id}" ${c.mutation===id?'selected':''}>${t(label)}</option>`).join('')}</select>` : `<span></span>`;
@@ -365,7 +361,7 @@ function initializeMoncolleStage(rules) {
       const exact = entries.find(entry => matchesName(entry, query));
       if (exact) {
         c.catalogId = exact.id;
-        renderCharacterRows();
+        updateDerivedRows();
         save();
       }
       return;
@@ -385,24 +381,6 @@ function initializeMoncolleStage(rules) {
     if (el.dataset?.i === undefined || event.deltaY === 0) return;
     const index = Number(el.dataset.i);
     const c = state.chars[index];
-    if (el.dataset.role === 'catalog') {
-      const entries = catalogEntries(c.category);
-      if (!entries.length) return;
-      event.preventDefault();
-      const direction = c.category === 'normal'
-        ? (event.deltaY < 0 ? 1 : -1)
-        : (event.deltaY > 0 ? 1 : -1);
-      const currentIndex = entries.findIndex(entry => entry.id === c.catalogId);
-      const nextIndex = currentIndex < 0
-        ? (direction > 0 ? 0 : entries.length - 1)
-        : (currentIndex + direction + entries.length) % entries.length;
-      const nextEntry = entries[nextIndex];
-      c.catalogId = nextEntry.id;
-      el.value = catalogLabel(nextEntry);
-      updateDerivedRows();
-      save();
-      return;
-    }
     if (el.dataset.k === 'mutation') {
       const mutationIds = Object.keys(MUTATIONS[c.category] || {});
       if (!mutationIds.length) return;
@@ -426,7 +404,12 @@ function initializeMoncolleStage(rules) {
       const query = el.value.trim().toLocaleLowerCase('ja-JP');
       const exact = entries.find(entry => matchesName(entry, query));
       const partial = entries.filter(entry => [catalogLabel(entry), entry.name, entry.nameEn].some(value => value?.toLowerCase().includes(query)));
-      c.catalogId = (exact || (partial.length === 1 ? partial[0] : null))?.id || '';
+      const entry = exact || (query && partial.length === 1 ? partial[0] : null);
+      c.catalogId = entry?.id || '';
+      el.value = entry ? catalogLabel(entry) : '';
+      updateDerivedRows();
+      save();
+      return;
     } else if (el.dataset.k === 'category') {
       c.category = el.value;
       c.catalogId = '';
@@ -490,9 +473,9 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '19.6', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '19.6.1', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v19.6-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v19.6.1-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -543,7 +526,6 @@ function initializeMoncolleStage(rules) {
   };
 
   window.addEventListener('moncolle-language', () => {
-    renderCatalogLists();
     renderInputs();
     $('toggleGem').textContent = t(showAllGem ? '上位10ステージのみ表示' : '全75ステージを表示');
     $('toggleFeed').textContent = t(showAllFeed ? '上位10ステージのみ表示' : '全30ステージを表示');

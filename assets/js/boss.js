@@ -16,17 +16,17 @@
   }
   function save(){try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
   function options(obj,current){return Object.entries(obj).map(([key,name])=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(t(name))}</option>`).join('');}
+  const closeCatalog = initializeCatalogPicker($('chars'), cat => rules.catalogEntries(cat), label,
+    i => teamSlots(activeTeam)[i], (i,entry) => {
+      teamSlots(activeTeam)[i].catalogId = entry.id;
+      update();
+    });
   function renderRows(){
-    $('catalog-lists').replaceChildren();
-    for(const cat of Object.keys(rules.CATEGORY_LABELS)){
-      const list=document.createElement('datalist');list.id='catalog-'+cat;
-      for(const e of rules.catalogEntries(cat))list.append(new Option(label(e),label(e)));
-      $('catalog-lists').append(list);
-    }
+    closeCatalog();
     drawTabs();
     $('chars').innerHTML=teamSlots(activeTeam).map((c,i)=>{
       const e=rules.CATALOG_BY_ID[c.catalogId],mut=rules.MUTATIONS[c.category],limit=rules.supportsLimitBreak(c.category);
-      return `<div class="char"><span class="name">${esc(t('キャラ{0}',i+1))}</span><select data-i="${i}" data-k="category" aria-label="${esc(t('キャラ{0}のカテゴリ',i+1))}">${options(rules.CATEGORY_LABELS,c.category)}</select><input type="search" list="catalog-${c.category}" value="${esc(e?label(e):'')}" placeholder="${esc(t('名前・No.で検索'))}" data-i="${i}" data-role="catalog" aria-label="${esc(t('キャラ{0}のキャラ名',i+1))}">${mut?`<select data-i="${i}" data-k="mutation" aria-label="${esc(t('キャラ{0}の変異',i+1))}">${options(Object.fromEntries(Object.entries(mut).map(([k,v])=>[k,v[0]])),c.mutation)}</select>`:'<span></span>'}<div class="growth-fields ${limit?'':'single'}"><label class="char-number"><span>Lv</span><input type="number" data-i="${i}" data-k="level" min="1" max="150" step="1" value="${c.level}" aria-label="${esc(t('キャラ{0}のレベル',i+1))}"></label>${limit?`<label class="char-number"><span>${esc(t('凸'))}</span><input type="number" data-i="${i}" data-k="limitBreak" min="0" max="10" step="1" value="${c.limitBreak}" aria-label="${esc(t('キャラ{0}の凸数',i+1))}"></label>`:''}</div><div class="derived" id="derived${i}"></div></div>`;
+      return `<div class="char"><span class="name">${esc(t('キャラ{0}',i+1))}</span><select data-i="${i}" data-k="category" aria-label="${esc(t('キャラ{0}のカテゴリ',i+1))}">${options(rules.CATEGORY_LABELS,c.category)}</select><span class="catalog-picker"><input type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-haspopup="listbox" value="${esc(e?label(e):'')}" placeholder="${esc(t('名前・No.で検索'))}" data-i="${i}" data-role="catalog" aria-label="${esc(t('キャラ{0}のキャラ名',i+1))}"></span>${mut?`<select data-i="${i}" data-k="mutation" aria-label="${esc(t('キャラ{0}の変異',i+1))}">${options(Object.fromEntries(Object.entries(mut).map(([k,v])=>[k,v[0]])),c.mutation)}</select>`:'<span></span>'}<div class="growth-fields ${limit?'':'single'}"><label class="char-number"><span>Lv</span><input type="number" data-i="${i}" data-k="level" min="1" max="150" step="1" value="${c.level}" aria-label="${esc(t('キャラ{0}のレベル',i+1))}"></label>${limit?`<label class="char-number"><span>${esc(t('凸'))}</span><input type="number" data-i="${i}" data-k="limitBreak" min="0" max="10" step="1" value="${c.limitBreak}" aria-label="${esc(t('キャラ{0}の凸数',i+1))}"></label>`:''}</div><div class="derived" id="derived${i}"></div></div>`;
     }).join('');
   }
   function hpKey(i){return `${state.players}:${i}`;}
@@ -283,7 +283,14 @@ function update() {
     }
     $('chars').addEventListener('input',ev=>{const el=ev.target;if(el.dataset.role==='catalog'){catalogInput(el,false);return;}if(el.dataset.k==='level'||el.dataset.k==='limitBreak'){if(el.value==='')return;teamSlots(activeTeam)[+el.dataset.i][el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);update();}});
     $('chars').addEventListener('change',ev=>{const el=ev.target,i=+el.dataset.i,c=teamSlots(activeTeam)[i];if(!c)return;if(el.dataset.role==='catalog'){catalogInput(el,true);return;}switch(el.dataset.k){case 'category':teamSlots(activeTeam)[i]=normalize({...blank(),category:el.value,level:c.level});renderRows();break;case 'mutation':c.mutation=el.value;break;case 'level':case 'limitBreak':c[el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);el.value=c[el.dataset.k];break;}update();});
-    $('chars').addEventListener('wheel',ev=>{const el=ev.target;if(document.activeElement!==el||(!el.dataset.role&&el.dataset.k!=='mutation'))return;ev.preventDefault();const c=teamSlots(activeTeam)[+el.dataset.i],step=ev.deltaY>0?1:-1;if(el.dataset.role==='catalog'){const list=rules.catalogEntries(c.category),at=list.findIndex(e=>e.id===c.catalogId),e=list[Math.max(0,Math.min(list.length-1,at+step))];if(e){el.value=label(e);catalogInput(el,true);}}else{const opts=Array.from(el.options),index=Math.max(0,Math.min(opts.length-1,el.selectedIndex+step));el.selectedIndex=index;c.mutation=el.value;update();}},{passive:false});
+    $('chars').addEventListener('wheel',ev=>{
+      const el=ev.target;
+      if (document.activeElement!==el || el.dataset.k!=='mutation' || !ev.deltaY || ev.ctrlKey) return;
+      ev.preventDefault();
+      el.selectedIndex=Math.max(0,Math.min(el.options.length-1,el.selectedIndex+Math.sign(ev.deltaY)));
+      teamSlots(activeTeam)[+el.dataset.i].mutation=el.value;
+      update();
+    },{passive:false});
     $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRows();renderHp();update();});
     $('other').addEventListener('input',()=>{state.other=positive($('other').value);update();});
     $('hp-fields').addEventListener('input',ev=>{if(ev.target.dataset.hp==null)return;const v=positive(ev.target.value);if(v){state.overrides[hpKey(+ev.target.dataset.hp)]=v;update();}});
