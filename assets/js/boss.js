@@ -7,7 +7,8 @@
   const positive=x=>Number.isFinite(Number(x))&&Number(x)>0?Number(x):0;
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const blank=()=>({category:'normal',catalogId:'',mutation:'normal',level:1,limitBreak:0});
-  let rules,state;
+  const B=createBossBattle(), defaults=B.config, openCards=new Set();
+  let rules,state,activeTeam=0,currentJob,jobKey='',reports=[],timer,worker,workerUrl='';
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id];const category=e?.category||(Object.hasOwn(rules.CATEGORY_LABELS,c?.category)?c.category:'normal');
@@ -22,7 +23,8 @@
       for(const e of rules.catalogEntries(cat))list.append(new Option(label(e),label(e)));
       $('catalog-lists').append(list);
     }
-    $('chars').innerHTML=state.chars.map((c,i)=>{
+    drawTabs();
+    $('chars').innerHTML=teamSlots(activeTeam).map((c,i)=>{
       const e=rules.CATALOG_BY_ID[c.catalogId],mut=rules.MUTATIONS[c.category],limit=rules.supportsLimitBreak(c.category);
       return `<div class="char"><span class="name">${esc(t('キャラ{0}',i+1))}</span><select data-i="${i}" data-k="category" aria-label="${esc(t('キャラ{0}のカテゴリ',i+1))}">${options(rules.CATEGORY_LABELS,c.category)}</select><input type="search" list="catalog-${c.category}" value="${esc(e?label(e):'')}" placeholder="${esc(t('名前・No.で検索'))}" data-i="${i}" data-role="catalog" aria-label="${esc(t('キャラ{0}のキャラ名',i+1))}">${mut?`<select data-i="${i}" data-k="mutation" aria-label="${esc(t('キャラ{0}の変異',i+1))}">${options(Object.fromEntries(Object.entries(mut).map(([k,v])=>[k,v[0]])),c.mutation)}</select>`:'<span></span>'}<div class="growth-fields ${limit?'':'single'}"><label class="char-number"><span>Lv</span><input type="number" data-i="${i}" data-k="level" min="1" max="150" step="1" value="${c.level}" aria-label="${esc(t('キャラ{0}のレベル',i+1))}"></label>${limit?`<label class="char-number"><span>${esc(t('凸'))}</span><input type="number" data-i="${i}" data-k="limitBreak" min="0" max="10" step="1" value="${c.limitBreak}" aria-label="${esc(t('キャラ{0}の凸数',i+1))}"></label>`:''}</div><div class="derived" id="derived${i}"></div></div>`;
     }).join('');
@@ -34,7 +36,7 @@
     $('hp-fields').innerHTML=M.difficulties.map((d,i)=>`<div class="field"><label for="boss-hp-${i}">${esc(title(d))} HP</label><input id="boss-hp-${i}" data-hp="${i}" type="number" min="1" step="1" value="${hpValue(i)}"></div>`).join('');
   }
   function duration(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),v=s%60;return en()?`${h?h+'h ':''}${m?m+'m ':''}${v}s`:`${h?h+'時間 ':''}${m?m+'分 ':''}${v}秒`;}
-  function renderCharacter(slot, row, index) {
+  function renderCharacter(slot, row, index, hasJK) {
     const el = $('derived'+index);
     const entry = rules.CATALOG_BY_ID[slot.catalogId];
     if (!entry || row.unsupported) {
@@ -46,6 +48,7 @@
       tr('バッグ攻撃力','Bag ATK') + ' ' + rules.formatStat(bag,'bag'),
       tr('ボス攻撃力','Boss ATK') + ' ' + fmt(row.attack),
       tr('ボスHP','Boss HP') + ' ' + fmt(row.hp),
+      tr('開幕回避率','Initial evasion') + ' ' + chance(state.flags.evasion ? row.evade+(hasJK?rules.CHARACTERS.jk.teamDodge:0) : 0),
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
@@ -61,64 +64,227 @@
       el.append(warn);
     }
   }
-  function update(){
-    const rows = M.resolveParty(state.chars,rules);
-    const total = M.totals(rows), other = state.players > 1 ? state.other : 0;
-    const ownDps = total.expected * state.dice / M.attackInterval;
-    rows.forEach((row,i) => renderCharacter(state.chars[i],row,i));
-    $('attack').textContent = fmt(total.attack);
-    $('dps').textContent = ownDps.toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});
-    $('hp').textContent = fmt(total.hp);
-    $('results').innerHTML = M.difficulties.map((difficulty,i) => {
-      const hp = hpValue(i);
-      const result = M.estimate(hp,total.expected,other,state.dice);
-      const source = state.overrides[hpKey(i)] ? tr('手動','Custom')
-        : difficulty.estimated[state.players-1] ? tr('推定','Estimated') : tr('実測','Measured');
-      return `<div class="stat"><h3>${esc(title(difficulty))}</h3>
-        <div class="value" id="time${i}">${result?esc(duration(result.seconds)):'—'}</div>
-        <div class="small">HP ${fmt(hp)}（${source}）</div>
-        <div class="small">${tr('攻撃回数','Attack cycles')}：${result?fmt(result.attacks):'—'}</div>
-        <div class="small">${tr('全員の秒間ダメージ','Raid damage per second')}：${fmt(ownDps+other)}</div></div>`;
-    }).join('');
-    const guide = $('vote-guide');
-    guide.hidden = state.players !== 3 || !total.attack;
-    if (!guide.hidden) {
-      const match = M.difficulties.filter(d => total.attack >= d.voteThreshold).at(-1);
-      guide.textContent = match
-        ? tr(`自分の編成が推奨DPSを満たす最高難易度は「${match.name}」（${fmt(match.voteThreshold)}）です。3人参加時の投票画面が基準です。`,
-             `Your party meets the voting recommendation up to ${match.en} (${fmt(match.voteThreshold)}), based on the three-player screen.`)
-        : tr('自分の編成は、3人参加時の初級の推奨DPS（2,874）に届いていません。',
-             'Your party is below the Beginner voting recommendation (2,874) recorded with three players.');
-    }
-    $('hp-note').textContent = tr('最高難易度では同じ人数でも複数のHPが記録されています。実戦と照合する際は、開始時の最大HPを下で入力できます。',
-      'Different HP values have been recorded for Highest at the same player count. Enter the starting maximum HP below to compare a specific run.');
-    $('other').disabled = state.players===1;
-    save();
+function teamSlots(index) {return index===0 ? state.chars : state.allies[index-1];}
+
+function teamName(index) {return index===0 ? tr('自分','You') : tr('味方','Ally')+' '+index;}
+
+function drawTabs() {
+  $('team-tabs').innerHTML=Array.from({length:state.players},(_,i)=>
+    `<button type="button" data-team="${i}" aria-pressed="${i===activeTeam}">${esc(teamName(i))}</button>`).join('');
+  $('dice-label').textContent=teamName(activeTeam)+tr('の出目倍率',' · dice multiplier');
+  $('dice').value=activeTeam===0?state.dice:state.allyDice[activeTeam-1];
+  $('team-note').textContent=state.players===1?'':tr('味方の名前を選んで3体まで入力できます。空欄の参加者はボスHPの人数に数え、火力は0として扱います。','Select an ally above to enter up to three monsters. Empty parties count toward boss HP and deal zero damage.');
+}
+
+function startingDice(value) {return typeof value==='number'?value:B.meanDice;}
+
+function readDice(value) {return ['random','mean'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):1;}
+
+function buildJob(parties,other) {
+  const traits=rules.CHARACTERS;
+  return {units:parties.flat().filter(u=>u.hp>0 && u.attack>0),
+    bosses:M.difficulties.map((_,i)=>({hp:hpValue(i),damage:B.enemyHit(i,state.baseDamage,state.growth)})),
+    traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
+      orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
+      lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
+    otherDps:other,dice:state.dice,allyDice:state.allyDice.slice(0,state.players-1),
+    flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:state.rollPeriod,specialFactor:state.specialFactor};
+}
+
+function chance(rate) {return (100*rate).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:2})+'%';}
+
+function multiple(value) {return '×'+value.toFixed(1);}
+
+function fixedResult(results) {return results.filter(row=>B.multipliers.includes(row.dice));}
+
+function meets(row) {return row.wins*100>=state.target*currentJob.trials;}
+
+function couldMeet(row) {return (row.wins+row.unknown+row.draw)*100>=state.target*currentJob.trials;}
+function renderForecast() {
+  const selected=reports.map(rows=>rows?.find(row=>row.dice===state.dice));
+  const partial=reports.filter(Boolean).length;
+  const best=selected.reduce((found,row,index)=>row && meets(row)?index:found,-1);
+  const target=state.target+'%';
+  $('results').setAttribute('aria-busy',String(currentJob.units.length>0 && partial<4));
+  if (!currentJob.units.length) {
+    $('recommend').textContent=tr('キャラを1体選ぶと、4難易度を比較できます。','Select a monster to compare all four difficulties.');
+  } else if (partial<4) {
+    $('recommend').textContent=tr(`4難易度を計算中（${partial}/4）`,`Simulating difficulties (${partial}/4)`);
+  } else {
+    $('recommend').textContent=best<0
+      ?(selected.some(couldMeet)
+        ?tr(`未判定の試行があり、勝率${target}に届く難易度は特定できません。`,`Unresolved trials prevent a recommendation at ${target}.`)
+        :tr(`現在の出目で勝率${target}に達した難易度はありません。`,`No difficulty reached ${target} at the selected dice setting.`))
+      :tr(`現在の出目で勝率${target}を満たす最高難易度は「${title(M.difficulties[best])}」です。`,
+          `Highest difficulty meeting ${target} with these dice: ${title(M.difficulties[best])}.`);
   }
+  $('results').innerHTML=M.difficulties.map((d,i)=>{
+    const row=selected[i], enemy=currentJob.bosses[i];
+    const source=state.overrides[hpKey(i)]?tr('手動','Custom'):d.estimated[state.players-1]?tr('推定','Estimated'):tr('実測','Measured');
+    const data=`<div class="small">HP ${fmt(enemy.hp)}（${source}） · ${tr('通常','Hit')} ${enemy.damage.toLocaleString()} / SP ${(enemy.damage*state.specialFactor).toLocaleString()}</div>`;
+    if (!row) return `<article class="stat"><h3>${title(d)}</h3><div class="value">—</div>${data}</article>`;
+    const fixed=fixedResult(reports[i]);
+    const required=fixed.find(meets);
+    const uncertain=fixed.some(r=>(!required||r.dice<required.dice) && couldMeet(r));
+    const time=row.median==null?tr('成功試行なし','No successful trials'):duration(Math.round(row.median));
+    const needed=uncertain
+      ? (required?tr(`${multiple(required.dice)}で到達・下限未確定`,`Met at ${multiple(required.dice)}; minimum unresolved`):tr('未判定','Unresolved'))
+      : required?multiple(required.dice):tr('目標未達','Target not reached');
+    const missing=row.unknown+row.draw;
+    const rateText=missing ? tr(`勝利 ${chance(row.rate)}・未判定 ${chance(missing/currentJob.trials)}`,
+      `Wins ${chance(row.rate)} · unresolved ${chance(missing/currentJob.trials)}`) : chance(row.rate);
+    const detail=(label,value)=>`<div class="small">${esc(label)}　${esc(value)}</div>`;
+    const curve=fixedResult(reports[i]).map(r=>`<tr><td>${multiple(r.dice)}</td><td>${chance(r.rate)}</td><td>${r.median==null?'—':duration(Math.round(r.median))}</td></tr>`).join('');
+    return `<article class="stat"><h3>${title(d)}</h3><div class="small">${tr('現在の出目での勝率','Clear chance at selected dice')}</div>
+      <div class="value${missing?' smaller':''}">${esc(rateText)}</div>
+      ${detail(tr(`必要倍率（勝率${target}）`,`Required dice (${target})`),needed)}
+      <div class="small">${tr('討伐時間の中央値','Median clear time')}　<strong id="time${i}">${time}</strong></div>
+      ${missing?detail(tr('未判定（相打ち含む）','Unresolved (including ties)'),`${missing} / ${currentJob.trials}`):''}
+      ${data}<details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('倍率別の勝率と戦闘内訳','Dice comparison and battle details')}</summary>
+      <table><thead><tr><th>${tr('出目','Dice')}</th><th>${tr('勝率','Wins')}</th><th>${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
+      ${detail(tr('勝利試行','Successful runs'),`${row.wins} / ${currentJob.trials}`)}
+      ${row.mean==null?'':detail(tr('成功時の平均 / 中央80%の範囲','Mean clear / middle 80%'),`${duration(Math.round(row.mean))} / ${duration(Math.round(row.p10))}–${duration(Math.round(row.p90))}`)}
+      ${detail(tr('終了時の平均生存数','Mean survivors at end'),row.survivors.toFixed(1))}
+      ${detail(tr('平均被ダメージ / 平均回避回数','Mean HP lost / dodges'),`${fmt(row.taken)} / ${row.dodges.toFixed(1)}`)}
+      ${row.loss?detail(tr('全滅時の平均経過時間 / 平均与ダメージ','Mean time to wipe / damage dealt'),`${duration(Math.round(row.lossTime))} / ${fmt(row.lossDamage)}`):''}
+      ${detail(tr('平均生存時間（戦闘終了まで）','Mean active time until battle ends'),currentJob.units.map((u,k)=>{
+        const entry=rules.CATALOG_BY_ID[teamSlots(u.team)[u.slot].catalogId];
+        return `${teamName(u.team)} ${label(entry)} ${duration(Math.round(row.life[k]))}`;
+      }).join(' / '))}</details></article>`;
+  }).join('');
+}
+
+function cancelWork() {
+  clearTimeout(timer);
+  if (worker) {worker.terminate();worker=null;}
+  if (workerUrl) {URL.revokeObjectURL(workerUrl);workerUrl='';}
+}
+
+function startForecast(job,key) {
+  const accept=part=>{
+    if (key!==jobKey || !part) return;
+    reports[part.difficulty]=part.scenarios;
+    renderForecast();
+    if (reports.every(Boolean)) cancelWork();
+  };
+  const fallback=()=>{
+    if (key!==jobKey) return;
+    cancelWork();
+    const iterator=B.forecast(job);
+    function step() {
+      if (key!==jobKey) return;
+      const until=performance.now()+12;
+      do {
+        const part=iterator.next();
+        if (part.done) return;
+        if (part.value) accept(part.value);
+      } while (performance.now()<until);
+      timer=setTimeout(step,0);
+    }
+    step();
+  };
+  try {
+    let url='../assets/js/boss-battle.js?v=19.6';
+    if (location.protocol==='file:') {
+      workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
+      url=workerUrl;
+    }
+    worker=new Worker(url);
+    worker.onmessage=event=>accept(event.data);
+    worker.onerror=event=>{event.preventDefault();fallback();};
+    worker.postMessage(job);
+  } catch {fallback();}
+}
+
+function update() {
+  const parties=Array.from({length:state.players},(_,i)=>M.raidParty(teamSlots(i),rules,i,state.flags.traits));
+  const own=M.totals(parties[0]), all=M.totals(parties.flat());
+  const knownEmpty=parties.slice(1).some(rows=>rows.every(row=>!row.attack));
+  $('other').disabled=!knownEmpty;
+  const other=knownEmpty?state.other:0;
+  const active=parties[activeTeam], hasJK=active.some(row=>row.trait==='jk')&&state.flags.traits;
+  active.forEach((row,i)=>renderCharacter(teamSlots(activeTeam)[i],row,i,hasJK));
+  $('attack').textContent=fmt(own.attack);
+  const expected=parties.map(rows=>rows.reduce((sum,u)=>sum+(state.flags.traits?u.expected:u.attack),0)/M.attackInterval);
+  $('dps').textContent=(expected[0]*startingDice(state.dice)).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});
+  $('hp').textContent=fmt(all.hp);
+  const base=parties.flat().reduce((sum,u)=>sum+u.attack,0)/M.attackInterval;
+  const raidDps=expected.reduce((sum,n,i)=>sum+n*startingDice(i?state.allyDice[i-1]:state.dice),0)+other;
+  $('raid-stats').textContent=tr(`入力編成の基礎DPS ${fmt(base)} ／ 特性込み ${fmt(expected.reduce((a,b)=>a+b,0))} ／ 出目・追加火力込み ${fmt(raidDps)}`,
+    `Base raid DPS ${fmt(base)} / with traits ${fmt(expected.reduce((a,b)=>a+b,0))} / including dice and extra DPS ${fmt(raidDps)}`);
+  $('vote-guide').hidden=state.players!==3||!own.attack;
+  const vote=M.difficulties.filter(d=>own.attack>=d.voteThreshold).at(-1);
+  $('vote-guide').textContent=vote?tr(`3人時の投票画面で満たす推奨DPSは「${vote.name}」（${fmt(vote.voteThreshold)}）までです。`,`Three-player voting reference: up to ${vote.en} (${fmt(vote.voteThreshold)}).`):tr('3人時の初級推奨DPSは2,874です。','Beginner voting reference with three players: 2,874.');
+  const job=buildJob(parties,other);
+  const key=JSON.stringify(job);
+  if (jobKey!==key) {
+    cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);
+    if (job.units.length) timer=setTimeout(()=>startForecast(job,key),100);
+  }
+  renderForecast();save();
+}
   function localize(){for(const el of document.querySelectorAll('[data-en]')){el.dataset.ja??=el.textContent;el.textContent=en()?el.dataset.en:el.dataset.ja;}renderRows();renderHp();update();}
   function match(c,query){const q=query.trim().toLowerCase();if(!q)return null;return rules.catalogEntries(c.category).find(e=>[label(e),e.name,e.nameEn,e.id,e.no==null?'':String(e.no),e.no==null?'':`no.${e.no}`].some(v=>v&&String(v).toLowerCase()===q));}
-  function catalogInput(el,commit){const c=state.chars[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
+  function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
-    rules=createMoncolleCharacters(data);state={chars:Array.from({length:3},blank),players:1,other:0,dice:1,overrides:{}};
+    rules=createMoncolleCharacters(data);state={chars:Array.from({length:3},blank),players:1,other:0,dice:1,overrides:{},
+      allies:Array.from({length:3},()=>Array.from({length:3},blank)),allyDice:[1,1,1],
+      target:defaults.target,trials:defaults.trials,seed:defaults.seed,baseDamage:defaults.baseDamage,
+      growth:defaults.difficultyFactor,specialFactor:defaults.specialFactor,rollPeriod:defaults.rollPeriod,
+      flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
       const old = JSON.parse(localStorage.getItem(storage)||'null');
       if (old) {
         if (Array.isArray(old.chars) && old.chars.length===3) state.chars=old.chars.map(normalize);
         state.players=bounded(old.players,1,4);
         state.other=positive(old.other);
-        if (M.diceMultipliers.includes(old.dice)) state.dice=old.dice;
+        state.dice=readDice(old.dice);
+        for (let i=0;i<3;i++) {
+          if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
+          state.allyDice[i]=readDice(old.allyDice?.[i]);
+        }
+        if ([50,80,95].includes(old.target)) state.target=old.target;
+        if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;
+        if (Number.isInteger(old.seed)) state.seed=bounded(old.seed,0,4294967295);
+        for (const k of ['baseDamage','growth','specialFactor']) if (positive(old[k])) state[k]=positive(old[k]);
+        if (Number.isInteger(old.rollPeriod)) state.rollPeriod=bounded(old.rollPeriod,1,3600);
+        for (const k of Object.keys(state.flags)) if (typeof old.flags?.[k]==='boolean') state.flags[k]=old.flags[k];
         for (const [k,v] of Object.entries(old.overrides||{})) {
           if (/^[1-4]:[0-3]$/.test(k) && positive(v)) state.overrides[k]=positive(v);
         }
       }
     } catch {}
     $('players').value=state.players;$('other').value=state.other;$('dice').value=state.dice;
-    $('dice').addEventListener('change',()=>{state.dice=Number($('dice').value);update();});
-    $('chars').addEventListener('input',ev=>{const el=ev.target;if(el.dataset.role==='catalog'){catalogInput(el,false);return;}if(el.dataset.k==='level'||el.dataset.k==='limitBreak'){if(el.value==='')return;state.chars[+el.dataset.i][el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);update();}});
-    $('chars').addEventListener('change',ev=>{const el=ev.target,i=+el.dataset.i,c=state.chars[i];if(!c)return;if(el.dataset.role==='catalog'){catalogInput(el,true);return;}switch(el.dataset.k){case 'category':state.chars[i]=normalize({...blank(),category:el.value,level:c.level});renderRows();break;case 'mutation':c.mutation=el.value;break;case 'level':case 'limitBreak':c[el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);el.value=c[el.dataset.k];break;}update();});
-    $('chars').addEventListener('wheel',ev=>{const el=ev.target;if(document.activeElement!==el||(!el.dataset.role&&el.dataset.k!=='mutation'))return;ev.preventDefault();const c=state.chars[+el.dataset.i],step=ev.deltaY>0?1:-1;if(el.dataset.role==='catalog'){const list=rules.catalogEntries(c.category),at=list.findIndex(e=>e.id===c.catalogId),e=list[Math.max(0,Math.min(list.length-1,at+step))];if(e){el.value=label(e);catalogInput(el,true);}}else{const opts=Array.from(el.options),index=Math.max(0,Math.min(opts.length-1,el.selectedIndex+step));el.selectedIndex=index;c.mutation=el.value;update();}},{passive:false});
-    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);renderHp();update();});
+    $('dice').addEventListener('change',()=>{
+      const value=readDice($('dice').value);
+      if (activeTeam) state.allyDice[activeTeam-1]=value; else state.dice=value;
+      update();
+    });
+    $('team-tabs').addEventListener('click',ev=>{
+      const button=ev.target.closest('[data-team]'); if (!button) return;
+      activeTeam=Number(button.dataset.team); renderRows(); update();
+    });
+    $('results').addEventListener('click',ev=>{
+      const detail=ev.target.closest('summary')?.parentElement; if (!detail) return;
+      const index=Number(detail.dataset.detail);
+      if (detail.open) openCards.delete(index); else openCards.add(index);
+    });
+    for (const k of ['target','trials','seed','baseDamage','growth','specialFactor','rollPeriod']) {
+      const input=$(k); input.value=state[k];
+      input.addEventListener('change',()=>{
+        if (input.value!=='' && input.checkValidity() && Number.isFinite(Number(input.value))) state[k]=Number(input.value);
+        input.value=state[k]; update();
+      });
+    }
+    for (const k of Object.keys(state.flags)) {
+      $(k).checked=state.flags[k];
+      $(k).addEventListener('change',()=>{state.flags[k]=$(k).checked;update();});
+    }
+    $('chars').addEventListener('input',ev=>{const el=ev.target;if(el.dataset.role==='catalog'){catalogInput(el,false);return;}if(el.dataset.k==='level'||el.dataset.k==='limitBreak'){if(el.value==='')return;teamSlots(activeTeam)[+el.dataset.i][el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);update();}});
+    $('chars').addEventListener('change',ev=>{const el=ev.target,i=+el.dataset.i,c=teamSlots(activeTeam)[i];if(!c)return;if(el.dataset.role==='catalog'){catalogInput(el,true);return;}switch(el.dataset.k){case 'category':teamSlots(activeTeam)[i]=normalize({...blank(),category:el.value,level:c.level});renderRows();break;case 'mutation':c.mutation=el.value;break;case 'level':case 'limitBreak':c[el.dataset.k]=bounded(el.value,el.dataset.k==='level'?1:0,el.dataset.k==='level'?150:10);el.value=c[el.dataset.k];break;}update();});
+    $('chars').addEventListener('wheel',ev=>{const el=ev.target;if(document.activeElement!==el||(!el.dataset.role&&el.dataset.k!=='mutation'))return;ev.preventDefault();const c=teamSlots(activeTeam)[+el.dataset.i],step=ev.deltaY>0?1:-1;if(el.dataset.role==='catalog'){const list=rules.catalogEntries(c.category),at=list.findIndex(e=>e.id===c.catalogId),e=list[Math.max(0,Math.min(list.length-1,at+step))];if(e){el.value=label(e);catalogInput(el,true);}}else{const opts=Array.from(el.options),index=Math.max(0,Math.min(opts.length-1,el.selectedIndex+step));el.selectedIndex=index;c.mutation=el.value;update();}},{passive:false});
+    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRows();renderHp();update();});
     $('other').addEventListener('input',()=>{state.other=positive($('other').value);update();});
     $('hp-fields').addEventListener('input',ev=>{if(ev.target.dataset.hp==null)return;const v=positive(ev.target.value);if(v){state.overrides[hpKey(+ev.target.dataset.hp)]=v;update();}});
     $('hp-fields').addEventListener('change',ev=>{if(ev.target.dataset.hp!=null)ev.target.value=hpValue(+ev.target.dataset.hp);});

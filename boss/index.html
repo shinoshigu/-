@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v19.5</title>
-  <script defer src="../assets/js/locale.js?v=19.5"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=19.5">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=19.5">
+  <title>ボス戦計算機 v19.6</title>
+  <script defer src="../assets/js/locale.js?v=19.6"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.6">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=19.6">
 </head>
 <body>
 <main class="wrap">
@@ -16,53 +16,73 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v19.5</span></h1>
-    <div class="muted" data-en="Estimate clear times for all four difficulties. Assumes every monster survives.">4つの難易度の予想討伐時間を比較します。味方が倒されない前提の計算です。</div>
+    <h1>ボス戦計算機 <span class="version">v19.6</span></h1>
+    <p class="muted" data-en="Enter up to three monsters per player to compare clear chances, dice multipliers and clear times.">自分の編成を入力すると、難易度ごとの勝率・必要な出目倍率・討伐時間が分かります。</p>
   </section>
   <section class="panel">
-    <h2 data-en="Your party of three">3キャラの編成</h2>
+    <h2 data-en="Raid party">ボス戦の編成</h2>
     <p id="startup-status" role="status">キャラデータを読み込み中…</p>
-    <div id="catalog-lists"></div>
-    <div class="chars" id="chars"></div>
-    <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
-  </section>
-  <section class="panel">
-    <h2 data-en="Party stats">編成のステータス</h2>
-    <div class="stats">
-      <div class="stat"><div class="small" data-en="Total DPS on the voting screen">投票画面の「合計DPS」</div><div class="value" id="attack">0</div></div>
-      <div class="stat"><div class="small" data-en="Your expected damage per second">自分の秒間ダメージ（期待値）</div><div class="value" id="dps">0</div></div>
-      <div class="stat"><div class="small" data-en="Party HP in boss battles">ボス戦の合計HP</div><div class="value" id="hp">0</div></div>
-    </div>
-    <p class="note" data-en="Voting uses the sum of individual boss attack values. Damage per second includes your dice multiplier and damage traits, with one attack every 2 seconds.">投票画面の値は、各キャラのボス攻撃力を合計したものです。秒間ダメージは2秒に1回の攻撃として、出目と火力特性を含めて計算します。</p>
-  </section>
-  <section class="panel">
-    <h2 data-en="Estimated clear times">難易度別の予想討伐時間</h2>
     <div class="grid boss-controls">
-      <div class="field"><label for="players" data-en="Players">参加人数</label><select id="players"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option></select></div>
-      <div class="field"><label for="dice" data-en="Your dice multiplier">自分の出目倍率</label><select id="dice">
-        <option value="1" data-en="×1.0 · total 4–6">×1.0（合計4〜6）</option>
-        <option value="1.4" data-en="×1.4 · total 7–9">×1.4（合計7〜9）</option>
-        <option value="1.8" data-en="×1.8 · total 10–12">×1.8（合計10〜12）</option>
-        <option value="2.2" data-en="×2.2 · total 13–15">×2.2（合計13〜15）</option>
-        <option value="2.6" data-en="×2.6 · total 16–17">×2.6（合計16〜17）</option>
-        <option value="3" data-en="×3.0 · triples">×3.0（ゾロ目）</option>
-      </select></div>
-      <div class="field"><label for="other" data-en="Other players’ combined damage per second (including dice)">他の参加者の秒間ダメージ合計（出目込み）</label><input type="number" id="other" min="0" step="any" value="0" disabled></div>
+      <div class="field"><label for="players" data-en="Players (including inactive accounts)">参加人数（報酬用サブを含む）</label><select id="players"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
+      <div class="field"><label for="target" data-en="Target clear chance">目標勝率</label><select id="target"><option value="50">50%</option><option value="80" selected>80%</option><option value="95">95%</option></select></div>
     </div>
-    <p class="note" id="vote-guide" aria-live="polite"></p>
-    <div class="stats boss-results" id="results" aria-live="polite"></div>
-    <p class="muted" id="hp-note"></p>
-    <details class="boss-hp"><summary data-en="Adjust boss HP">ボスHPを調整</summary><div class="grid boss-hp-grid" id="hp-fields"></div><button type="button" id="reset-hp" data-en="Restore default HP">HPを初期値に戻す</button></details>
+    <div id="team-tabs" role="group" aria-label="編成 / Parties"></div>
+    <div class="field boss-dice"><label for="dice" id="dice-label">自分の出目倍率</label><select id="dice">
+      <option value="1" data-en="×1.0 · total 4–6">×1.0（合計4〜6）</option>
+      <option value="1.4" data-en="×1.4 · total 7–9">×1.4（合計7〜9）</option>
+      <option value="1.8" data-en="×1.8 · total 10–12">×1.8（合計10〜12）</option>
+      <option value="2.2" data-en="×2.2 · total 13–15">×2.2（合計13〜15）</option>
+      <option value="2.6" data-en="×2.6 · total 16–17">×2.6（合計16〜17）</option>
+      <option value="3" data-en="×3.0 · triples">×3.0（ゾロ目）</option>
+      <option value="random" data-en="Reroll during battle">戦闘中に振り直す</option>
+      <option value="mean" data-en="Fixed theoretical mean (1.772×)">理論平均で固定（約1.772倍）</option>
+    </select></div>
+    <div id="catalog-lists"></div><div class="chars" id="chars"></div>
+    <p class="muted" id="team-note"></p>
   </section>
   <section class="panel">
-    <h2 data-en="Calculation assumptions">計算条件</h2>
-    <p class="muted" data-en="All monsters attack every 2 seconds and are assumed to remain alive at full HP. Clear time is rounded up to an attack cycle using expected damage. Actual times vary with random traits.">全キャラの攻撃間隔は2秒。全員が生存し、HP満タンのままと仮定します。確率特性は期待ダメージで計算し、討伐時間は2秒単位で切り上げます。実際の討伐時間は特性の発動によって変動します。</p>
-    <p class="muted" data-en="Orochi: expected damage ×1.5; King Nidra: ×1.15. Mikon and Ponja use paired stats. Healing, evasion and low-HP attack effects are excluded in this mode.">コロチは期待ダメージ1.5倍、キングニドラは1.15倍。ミコン・ポンジャの同時編成は真の力を適用。回復・回避・低HP時の火力増加は今回の計算対象外です。</p>
-    <p class="muted" data-en="Illusion variant offsets are provisional except for measured awakened Labril. Boss HP defaults use measured values where available; some multiplayer values are estimates. Party settings are saved separately from the stage calculator.">幻の変異補正は実測済みの覚醒ラブリルを除き暫定です。ボスHPは実測値優先、一部の人数は推定値です。編成はステージ側とは別に自動保存します。</p>
+    <h2 data-en="Clear chances by difficulty">難易度別の勝算</h2>
+    <p class="raid-guide" id="recommend" role="status"></p>
+    <div class="stats boss-results" id="results"></div>
+    <p class="muted" data-en="The required multiplier is the lowest fixed multiplier for your own party that reaches the target clear chance. Other players keep their selected dice settings. Times are for successful runs.">必要倍率は、自分の出目を討伐まで固定して目標勝率に届く最小倍率です。味方の出目設定は固定して比較し、討伐時間は勝てた試行から求めます。</p>
+  </section>
+  <section class="panel">
+    <details><summary data-en="Party stats and voting DPS">編成のステータス・投票画面のDPS</summary>
+      <div class="stats boss-summary">
+        <div class="stat"><div class="small" data-en="Your voting DPS">自分の投票画面の合計DPS</div><div class="value" id="attack">0</div></div>
+        <div class="stat"><div class="small" data-en="Your expected starting DPS (with dice)">自分の開幕期待DPS（出目込み）</div><div class="value" id="dps">0</div></div>
+        <div class="stat"><div class="small" data-en="Entered raid HP">入力した全員の合計HP</div><div class="value" id="hp">0</div></div>
+      </div><p id="raid-stats" class="small"></p><p class="muted" id="vote-guide"></p>
+    </details>
+  </section>
+  <section class="panel">
+    <details><summary data-en="Battle settings and assumptions">詳細設定・計算の前提</summary>
+      <div class="grid boss-hp-grid">
+        <div class="field"><label for="other" data-en="Combined DPS of unentered players (with dice)">編成未入力の味方の秒間ダメージ合計（出目込み）</label><input id="other" type="number" min="0" value="0"></div>
+        <div class="field"><label for="trials" data-en="Trials per multiplier">倍率ごとの試行回数</label><select id="trials"><option>100</option><option>500</option><option selected>1000</option><option>3000</option></select></div>
+        <div class="field"><label for="seed" data-en="Random seed">乱数シード</label><input id="seed" type="number" min="0" max="4294967295" value="196"></div>
+        <div class="field"><label for="baseDamage" data-en="Beginner normal hit">初級の通常被ダメージ</label><input id="baseDamage" type="number" min="1" step="any" value="1500"></div>
+        <div class="field"><label for="growth" data-en="Damage multiplier per difficulty">難易度ごとの攻撃力倍率</label><input id="growth" type="number" min="0.01" step="any" value="1.3"></div>
+        <div class="field"><label for="specialFactor" data-en="Special attack multiplier">SP攻撃倍率</label><input id="specialFactor" type="number" min="0.01" step="any" value="2"></div>
+        <div class="field"><label for="rollPeriod" data-en="Random dice reroll period (seconds)">振り直しを選んだ時の周期（秒）</label><input id="rollPeriod" type="number" min="1" max="3600" value="6"></div>
+      </div>
+      <div class="raid-flags">
+        <label><input type="checkbox" id="evasion" checked><span data-en="Evasion">回避</span></label>
+        <label><input type="checkbox" id="specialDodge" checked><span data-en="Evade specials">SP回避</span></label>
+        <label><input type="checkbox" id="death" checked><span data-en="Knockouts">戦闘不能</span></label>
+        <label><input type="checkbox" id="traits" checked><span data-en="Traits">固有特性</span></label>
+        <label><input type="checkbox" id="heal" checked><span data-en="Healing">回復</span></label>
+      </div>
+      <details class="boss-hp"><summary data-en="Adjust boss HP for this player count">現在の人数のボスHPを調整</summary><div class="grid boss-hp-grid" id="hp-fields"></div><button type="button" id="reset-hp" data-en="Restore default HP">HPを初期値に戻す</button></details>
+      <p class="muted" data-en="The boss hits everyone every 6 seconds: normal, normal, special. Enemy damage scaling and special evasion are provisional. Allies attack every 2 seconds. Simultaneous knockouts count as unresolved.">ボスは6秒ごとに通常・通常・SPの順で全体攻撃します。難易度別の被ダメージとSP回避は暫定です。味方は2秒ごとに攻撃し、同時に全滅・討伐した場合は未判定にします。</p>
+      <p class="muted" data-en="Each limit break adds 2 percentage points of evasion. A surviving JK adds 5 points to their own party. A surviving Labril heals their own surviving party for 5% of max HP every 30 seconds, after damage. These auras do not stack. Base evasion is assumed zero.">1凸につき回避率が2ポイント上がります。生存中のJKは自チームに5ポイント加算し、ラブリルは30秒ごとに被弾処理の後、自チームの生存者を最大HPの5%回復します。どちらも重複なし、基礎回避率は暫定0%です。</p>
+      <p class="muted" data-en="Fixed dice persist throughout the battle. Random dice assume independent fair rolls per player, shared by that player’s monsters. A DPS-only ally contributes until the last entered monster falls; the remaining outcome is unknown. The simulation stops at 1 hour and marks unfinished fights unresolved.">固定倍率は戦闘中ずっと維持すると仮定します。振り直しはプレイヤーごとに独立した公平な3個のサイコロを想定し、同じ人の3体には共通の出目を使います。簡易火力は入力済みキャラの全滅まで加算し、その後は未判定です。計算上限の1時間に達した場合も未判定です。</p>
+      <p class="muted" data-en="The level breakpoint at 100 and some Illusion variants are estimates. Highest solo HP defaults to 3,979,800; 4,060,200 has also been observed.">Lv100の補正式の境界と一部の幻変異は暫定です。最高ソロHPは3,979,800を初期値とし、4,060,200の実測例もあります。</p>
+    </details>
   </section>
 </main>
-<script defer src="../assets/js/characters.js?v=19.5"></script>
-<script defer src="../assets/js/boss-model.js?v=19.5"></script>
-<script defer src="../assets/js/boss.js?v=19.5"></script>
-</body>
-</html>
+<script defer src="../assets/js/characters.js?v=19.6"></script>
+<script defer src="../assets/js/boss-model.js?v=19.6"></script>
+<script defer src="../assets/js/boss-battle.js?v=19.6"></script>
+<script defer src="../assets/js/boss.js?v=19.6"></script>
+</body></html>

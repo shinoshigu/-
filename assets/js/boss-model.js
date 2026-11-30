@@ -48,6 +48,16 @@
       return characterStats(entry,slot,paired.has(i),breaks);
     });
   }
+  function raidParty(slots, rules, team, traitsEnabled=true) {
+    const paired = rules.pairedSlots(slots);
+    return slots.map((slot,i) => {
+      const entry = rules.CATALOG_BY_ID[slot.catalogId];
+      const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
+      const row = characterStats(entry,slot,traitsEnabled && paired.has(i),breaks);
+      const trait = rules.CHARACTERS[entry?.character]?.trait || 'none';
+      return {...row, team, slot:i, trait, evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
+    });
+  }
   function totals(rows) {
     // The vote screen adds the individually rounded attacks. Keep full precision for damage.
     return rows.reduce((sum,row) => ({
@@ -63,7 +73,7 @@
     const attacks = Math.ceil(hp/damage);
     return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
   }
-  const api = {equivalents, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, totals, estimate};
+  const api = {equivalents, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   else root.moncolleBossModel=api;
 })(typeof globalThis==='object' ? globalThis : this);

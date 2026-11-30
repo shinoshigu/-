@@ -1,0 +1,107 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const B = require('../assets/js/boss-battle.js');
+const M = require('../assets/js/boss-model.js');
+const rules = require('../assets/js/characters.js')(require('../assets/data/characters.json'));
+const unit = (hp=100,attack=1,trait='none',team=0,evade=0) => ({hp,attack,trait,team,evade});
+const traits = {orochiChance:.5,kingChance:.3,kingFactor:1.5,lowThreshold:.5,lowFactor:2,jkDodge:.05,healFraction:.05,healInterval:30};
+const flags = {traits:true,evasion:true,death:true,heal:true,specialDodge:true};
+const input = units => ({units,traits,flags,otherDps:0,dice:1,allyDice:[1],rollPeriod:6,specialFactor:2,trials:100,seed:196});
+const fight = (units,hp,damage,extra={},rng=()=>.8,cap=3600) =>
+  B.simulate({...input(units),...extra},{hp,damage},extra.dice??1,rng,{...B.config,cap});
+const slot = (catalogId,level=1,mutation='normal',limitBreak=0) => ({catalogId,level,mutation,limitBreak});
+
+test('全216通りの出目、平均倍率、難易度別の通常・SP',()=>{
+  const counts=new Map();
+  for(let a=1;a<=6;a++) for(let b=1;b<=6;b++) for(let c=1;c<=6;c++) {
+    const m=B.diceValue(a,b,c); counts.set(m,(counts.get(m)||0)+1);
+  }
+  assert.deepEqual(B.multipliers.map(m=>counts.get(m)),[18,60,78,45,9,6]);
+  assert.ok(Math.abs(B.meanDice-1.772222222222222)<1e-12);
+  [1500,1950,2535,3295.5].forEach((m,i)=>assert.ok(Math.abs(B.enemyHit(i)-m)<1e-9));
+});
+
+test('2秒初撃・6/12秒通常・18秒SPと同時撃破',()=>{
+  for (const [cap,taken] of [[5,0],[6,100],[12,200],[18,400],[24,500]]) {
+    const result=fight([unit(1000)],10000,100,{},()=>1,cap);
+    assert.equal(result.taken,taken);
+    assert.equal(result.damage,Math.floor(cap/2));
+    assert.equal(result.outcome,'unknown');
+  }
+  const tie=fight([unit(100,10)],30,100);
+  assert.deepEqual([tie.outcome,tie.time,tie.survivors],['draw',6,0]);
+});
+
+test('各キャラの独立回避・戦闘不能後の与ダメージ',()=>{
+  const rolls=[.1,.9,.9];
+  const result=fight([unit(100,10,'none',0,.2),unit(100,10,'none',0,.2)],1000,100,{},()=>rolls.shift());
+  assert.equal(result.outcome,'loss');
+  assert.deepEqual(result.life,[12,6]);
+  assert.equal(result.dodges,1);
+  assert.equal(result.damage,90);
+});
+
+test('回復は被弾後・生存中の同じチームだけ・非重複・死者を蘇生しない',()=>{
+  const units=[unit(1000,1,'heal'),unit(500,1,'heal'),unit(90),unit(500,1,'none',1)];
+  const healed=fight(units,10000,50,{},()=>1,36);
+  const off=fight(units,10000,50,{flags:{...flags,heal:false}},()=>1,36);
+  assert.equal(healed.life[2],12);
+  assert.equal(healed.survivors,3);
+  const alive=fight([unit(650,1,'heal'),unit(610),unit(610,1,'none',1)],1e6,100,{},()=>1,36);
+  assert.equal(alive.survivors,0);
+  const checkUnits=[unit(1000,1,'heal'),unit(1000,1,'heal'),unit(767),unit(767,1,'none',1)];
+  const end=fight(checkUnits,10000,100,{},()=>1,36);
+  assert.equal(end.survivors,3);
+  assert.equal(end.life[3],36);
+  assert.equal(off.life[2],12);
+  const deadHealer=fight([unit(90,1,'heal'),unit(767)],10000,100,{},()=>1,36);
+  assert.equal(deadHealer.survivors,0);
+});
+
+test('JK回避は自チームで重複なし・戦闘不能後に失効。SPのみ回避無効も切替可',()=>{
+  const units=[unit(30,1,'jk'),unit(30,1,'jk'),unit(500),unit(500,1,'none',1)];
+  const rolls=[.9,.9,.03];
+  const r=fight(units,1e6,100,{},()=>rolls.shift()??0,12);
+  assert.deepEqual([r.dodges,r.taken],[1,360]);
+  assert.equal(fight([unit(100,1,'none',0,1)],1e5,60,{flags:{...flags,specialDodge:false}},()=>0).time,18);
+});
+
+test('コロチ・ニドラ各攻撃の発動境界とタイプ・ゼロ半分以下',()=>{
+  for (const [id,below,at,boosted] of [['boss',.499,.5,20],['kingNidra',.299,.3,15]]) {
+    assert.equal(fight([unit(100,10,id)],1000,1,{},()=>below,2).damage,boosted);
+    assert.equal(fight([unit(100,10,id)],1000,1,{},()=>at,2).damage,10);
+  }
+  assert.equal(fight([unit(100,10,'lowHpAttack')],1000,50,{},()=>.8,8).damage,50);
+  assert.equal(fight([unit(100,10,'multi')],1000,50,{},()=>.8,2).damage,10);
+});
+
+test('追加実測・凸・ペアのチーム範囲・特性無効時',()=>{
+  const base=M.raidParty([slot('kabochild'),slot('lovril'),slot('lovril',1,'normal',10)],rules,0);
+  assert.deepEqual([Math.round(base[0].hp),Math.round(base[0].attack)],[26101,1263]);
+  assert.equal(base[2].hp,1.5*base[1].hp);assert.equal(base[2].evade,.2);assert.equal(base[2].attack,base[1].attack);
+  const pair=[slot('mikon'),slot('ponja'),slot('mikon')];
+  assert.deepEqual(M.raidParty(pair,rules,1).map(u=>u.paired),[true,true,false]);
+  assert.equal(M.raidParty(pair,rules,1,false)[0].paired,false);
+  assert.equal(M.raidParty([slot('ponja')],rules,0)[0].paired,false);
+});
+
+test('各人で共有される倍率、独立な振り直しと6秒の適用区間',()=>{
+  const units=[unit(1000,10),unit(1000,10),unit(1000,10,'none',1)];
+  const rolls=[0,1/216,1/216,0]; // 111=triple, 211=×1
+  const result=fight(units,10000,1,{dice:'random',allyDice:['random']},()=>rolls.shift(),8);
+  assert.equal(result.damage,3*(20*3+10)+(20+10*3));
+});
+
+test('未入力の味方の簡易DPSが残る場合・時間上限は未判定',()=>{
+  assert.equal(fight([unit(100)],1e5,100,{otherDps:123}).outcome,'unknown');
+  assert.equal(fight([unit()],1e5,100,{},()=>.8,4).outcome,'unknown');
+});
+
+test('シードによる再現・倍率の単調性・勝利0回の所要時間',()=>{
+  const job={...input([unit(180,9,'boss',0,.2)]),bosses:[{hp:180,damage:85},{hp:1e8,damage:10000}]};
+  const forecast=()=>Array.from(B.forecast(job)).filter(Boolean);
+  const actual=forecast();
+  assert.deepEqual(actual,forecast());
+  assert.ok(actual[0].scenarios.every((r,i,a)=>!i||r.rate>=a[i-1].rate));
+  assert.ok(actual[1].scenarios.every(r=>r.mean===null&&r.median===null&&r.rate===0));
+});
