@@ -13,7 +13,7 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
     if (term) {
       result = source.filter(e => [label(e),e.name,e.nameEn,e.id,e.no].some(s => normalized(s).includes(term)));
     }
-    return slot.category === 'normal' ? result.slice().reverse() : result;
+    return slot.category === 'normal' ? result.slice().sort((a,b) => Number(a.no)-Number(b.no)) : result;
   }
   function nextIndex(index, direction, length) {
     if (index < 0) return direction > 0 ? 0 : length-1;
@@ -106,7 +106,10 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
   });
   container.addEventListener('wheel', event=>{
     if (!event.deltaY || event.ctrlKey) return;
-    const field = event.target.closest(selector) || (list?.contains(event.target) ? input : null);
+    // Inside the open menu, let native scrolling move the list without committing a character.
+    // CSS overscroll-behavior keeps the page from scrolling at the menu boundaries.
+    if (list?.contains(event.target)) return;
+    const field = event.target.closest(selector);
     if (!field) return;
     const direction = Math.sign(event.deltaY);
     const visible = field===input;
