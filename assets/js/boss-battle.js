@@ -3,7 +3,7 @@ function createBossBattle() {
   'use strict';
   const config = Object.freeze({
     firstAlly:2, allyInterval:2, firstBoss:6, bossInterval:6, specialEvery:3,
-    baseDamage:1500, difficultyFactor:1.3, specialFactor:2, rollPeriod:6,
+    baseDamage:1500, difficultyFactor:1.3, specialFactor:2, rollPeriod:10,
     cap:3600, trials:1000, seed:196, target:80,
   });
   const multipliers = [1,1.4,1.8,2.2,2.6,3];
@@ -26,7 +26,7 @@ function createBossBattle() {
     return base * growth**index;
   }
   function roll(value,rng) {
-    if (value==='random') return distribution[Math.floor(216*rng())];
+    if (value==='random' || value==='hold' || typeof value==='object') return distribution[Math.floor(216*rng())];
     return value==='mean' ? meanDice : value;
   }
   function simulate(job,boss,ownDice,rng,limits=config) {
@@ -35,22 +35,34 @@ function createBossBattle() {
     const settings = [ownDice,...job.allyDice];
     const factors = settings.map(value=>roll(value,rng));
     let bossHp=boss.hp, nextAlly=limits.firstAlly, nextBoss=limits.firstBoss;
-    let nextHeal=traits.healInterval, lastRoll=0, bossHits=0, taken=0, dodges=0;
+    let nextHeal=traits.healInterval, bossHits=0, taken=0, dodges=0;
     let remaining=units.length, time=0, outcome='unknown';
+    const threshold=typeof ownDice==='object'?ownDice.threshold:null;
+    const periodSeconds=job.rollPeriod||limits.rollPeriod;
+    let firstHit=threshold!==null&&factors[0]>=threshold?1:null, ownRolls=1;
+    let nextRoll=periodSeconds;
     while (remaining && bossHp>0) {
-      time=Math.min(nextAlly,nextBoss,nextHeal);
+      time=Math.min(nextAlly,nextBoss,nextHeal,nextRoll);
       if (time>limits.cap) { time=limits.cap; break; }
       // Auras and attacks use the living roster just before the simultaneous hit.
       const jk=[false,false,false,false];
       if (flags.traits) for (let i=0;i<units.length;i++) {
         if (hp[i]>0 && units[i].trait==='jk') jk[units[i].team]=true;
       }
-      if (time===nextAlly) {
-        const period=Math.floor((time-limits.firstAlly)/job.rollPeriod);
-        if (period!==lastRoll) {
-          for (let j=0;j<factors.length;j++) factors[j]=roll(settings[j],rng);
-          lastRoll=period;
+      // Dice are drawn at t=0. At each eligible time, reroll before simultaneous attacks.
+      if (time===nextRoll) {
+        for (let j=0;j<factors.length;j++) {
+          if (settings[j]==='random' || (j===0 && threshold!==null && firstHit===null && hp.some((h,i)=>h>0&&units[i].team===0))) {
+            factors[j]=roll(settings[j],rng);
+            if (j===0 && threshold!==null) {
+              ownRolls++;
+              if (factors[0]>=threshold) firstHit=ownRolls;
+            }
+          }
         }
+        nextRoll+=periodSeconds;
+      }
+      if (time===nextAlly) {
         let damage=job.otherDps*limits.allyInterval;
         for (let i=0;i<units.length;i++) {
           if (hp[i]<=0) continue;
@@ -102,10 +114,10 @@ function createBossBattle() {
       else if (!remaining) outcome=job.otherDps>0 ? 'unknown' : 'loss';
     }
     return {outcome,time,survivors:remaining,damage:boss.hp-Math.max(0,bossHp),
-      taken,dodges,life:down.map(t=>t??time)};
+      taken,dodges,firstHit,life:down.map(t=>t??time)};
   }
   function* forecast(job) {
-    const diceOptions=[...multipliers];
+    const diceOptions=[...multipliers,'hold'];
     if (!diceOptions.includes(job.dice)) diceOptions.push(job.dice);
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
@@ -135,10 +147,44 @@ function createBossBattle() {
           p10:quantile(.1),p90:quantile(.9),lossDamage:loss?lossDamage/loss:null,lossTime:loss?lossTime/loss:null,
           survivors:survivors/job.trials,taken:taken/job.trials,dodges:dodges/job.trials,life:life.map(s=>s/job.trials)});
       }
-      yield {difficulty:d,scenarios};
+      const strategies=[];
+      for (const threshold of (job.units.some(u=>u.team===0)?multipliers:[])) {
+        const reached=[],won=[],unresolved=[];
+        let wins=0,unknown=0;
+        for (let trial=0;trial<job.trials;trial++) {
+          const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
+          const r=simulate(job,boss,{threshold},random(seed));
+          const win=r.outcome==='win', uncertain=r.outcome==='unknown'||r.outcome==='draw';
+          if (win) wins++;
+          if (uncertain) unknown++;
+          if (r.firstHit!==null) {
+            const n=r.firstHit;
+            reached[n]=(reached[n]||0)+1;
+            won[n]=(won[n]||0)+Number(win);
+            unresolved[n]=(unresolved[n]||0)+Number(uncertain);
+          }
+          if ((trial+1)%32===0) yield null;
+        }
+        let count=0,success=0,pending=0;
+        const deadlines=[];
+        for (let n=1;n<reached.length;n++) {
+          if (!reached[n]) continue;
+          count+=reached[n];success+=won[n]||0;pending+=unresolved[n]||0;
+          deadlines.push({rolls:n,count,wins:success,unknown:pending,rate:success/count,reach:count/job.trials});
+        }
+        strategies.push({threshold,wins,unknown,rate:wins/job.trials,deadlines});
+      }
+      yield {difficulty:d,scenarios,strategies};
     }
   }
-  return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast};
+  // Select the most attainable qualifying deadline for each threshold. Ignore tiny samples.
+  function qualifying(strategies,target,minSamples=30) {
+    return strategies.map(s=>{
+      const deadline=s.deadlines.filter(x=>x.count>=minSamples&&x.rate>=target).at(-1);
+      return deadline?{...deadline,threshold:s.threshold,strategyRate:s.rate}:null;
+    }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls||a.threshold-b.threshold);
+  }
+  return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying};
 }
 function runBossWorker(event) {
   for (const result of createBossBattle().forecast(event.data)) {

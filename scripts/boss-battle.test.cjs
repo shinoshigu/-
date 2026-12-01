@@ -6,7 +6,7 @@ const rules = require('../assets/js/characters.js')(require('../assets/data/char
 const unit = (hp=100,attack=1,trait='none',team=0,evade=0) => ({hp,attack,trait,team,evade});
 const traits = {orochiChance:.5,kingChance:.3,kingFactor:1.5,lowThreshold:.5,lowFactor:2,jkDodge:.05,healFraction:.05,healInterval:30};
 const flags = {traits:true,evasion:true,death:true,heal:true,specialDodge:true};
-const input = units => ({units,traits,flags,otherDps:0,dice:1,allyDice:[1],rollPeriod:6,specialFactor:2,trials:100,seed:196});
+const input = units => ({units,traits,flags,otherDps:0,dice:1,allyDice:[1],rollPeriod:10,specialFactor:2,trials:100,seed:196});
 const fight = (units,hp,damage,extra={},rng=()=>.8,cap=3600) =>
   B.simulate({...input(units),...extra},{hp,damage},extra.dice??1,rng,{...B.config,cap});
 const slot = (catalogId,level=1,mutation='normal',limitBreak=0) => ({catalogId,level,mutation,limitBreak});
@@ -85,11 +85,11 @@ test('追加実測・凸・ペアのチーム範囲・特性無効時',()=>{
   assert.equal(M.raidParty([slot('ponja')],rules,0)[0].paired,false);
 });
 
-test('各人で共有される倍率、独立な振り直しと6秒の適用区間',()=>{
+test('各人で共有される倍率、独立な振り直しと10秒の適用区間',()=>{
   const units=[unit(1000,10),unit(1000,10),unit(1000,10,'none',1)];
   const rolls=[0,1/216,1/216,0]; // 111=triple, 211=×1
-  const result=fight(units,10000,1,{dice:'random',allyDice:['random']},()=>rolls.shift(),8);
-  assert.equal(result.damage,3*(20*3+10)+(20+10*3));
+  const result=fight(units,10000,1,{dice:'random',allyDice:['random']},()=>rolls.shift(),12);
+  assert.equal(result.damage,4*(20*3+10)+2*(20+10*3));
 });
 
 test('未入力の味方の簡易DPSが残る場合・時間上限は未判定',()=>{
@@ -102,6 +102,31 @@ test('シードによる再現・倍率の単調性・勝利0回の所要時間'
   const forecast=()=>Array.from(B.forecast(job)).filter(Boolean);
   const actual=forecast();
   assert.deepEqual(actual,forecast());
-  assert.ok(actual[0].scenarios.every((r,i,a)=>!i||r.rate>=a[i-1].rate));
+  assert.ok(actual[0].scenarios.filter(r=>typeof r.dice==='number').every((r,i,a)=>!i||r.rate>=a[i-1].rate));
   assert.ok(actual[1].scenarios.every(r=>r.mean===null&&r.median===null&&r.rate===0));
 });
+
+ test('目標未達の振り直しは低下も許容し、到達後は維持する',()=>{
+  const rolls=[.5,1/216,0]; // first <3, second 1, third 3
+  const r=B.simulate(input([unit(10000,10)]),{hp:10000,damage:1},{threshold:3},()=>rolls.shift(),{...B.config,cap:32});
+  assert.equal(r.firstHit,3);
+  assert.equal(rolls.length,0);
+  const first=B.diceValue(108%6+1,Math.floor(108/6)%6+1,Math.floor(108/36)+1);
+  assert.equal(r.damage,4*10*first+5*10+7*30);
+ });
+ test('初回抽選維持・条件達成前の死亡・期限内集計',()=>{
+  const r=fight([unit(100,10)],10000,100,{dice:'hold'},()=>0);
+  assert.equal(r.damage,90);
+  const dead=B.simulate(input([unit(100,10)]),{hp:10000,damage:100},{threshold:3},()=>1/216);
+  assert.equal(dead.firstHit,null);
+  const job={...input([unit(100,10)]),bosses:[{hp:50,damage:100}],trials:1000};
+  const f=Array.from(B.forecast(job)).filter(Boolean)[0];
+  assert.equal(f.strategies.length,6);
+  const always=f.strategies[0];
+  assert.equal(always.deadlines[0].count,1000);
+  assert.equal(always.deadlines[0].rate,always.rate);
+  assert.equal(f.scenarios.find(r=>r.dice==='hold').rate,always.rate);
+  for(const s of f.strategies) for(const d of s.deadlines) {assert.ok(d.wins<=d.count);assert.equal(d.rate,d.wins/d.count);}
+  const qualified=B.qualifying(f.strategies,.9);
+  assert.ok(qualified.every(d=>d.rate>=.9&&d.count>=30));
+ });

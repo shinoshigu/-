@@ -8,7 +8,7 @@
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const blank=()=>({category:'normal',catalogId:'',mutation:'normal',level:1,limitBreak:0});
   const B=createBossBattle(), defaults=B.config, openCards=new Set();
-  let rules,state,activeTeam=0,currentJob,jobKey='',reports=[],timer,worker,workerUrl='';
+  let rules,state,activeTeam=0,currentJob,jobKey='',reports=[],strategies=[],timer,worker,workerUrl='';
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id];const category=e?.category||(Object.hasOwn(rules.CATEGORY_LABELS,c?.category)?c.category:'normal');
@@ -78,7 +78,7 @@ function drawTabs() {
 
 function startingDice(value) {return typeof value==='number'?value:B.meanDice;}
 
-function readDice(value) {return ['random','mean'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):1;}
+function readDice(value) {return ['random','mean','hold'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):1;}
 
 function buildJob(parties,other) {
   const traits=rules.CHARACTERS;
@@ -130,18 +130,37 @@ function renderForecast() {
     const needed=uncertain
       ? (required?tr(`${multiple(required.dice)}で到達・下限未確定`,`Met at ${multiple(required.dice)}; minimum unresolved`):tr('未判定','Unresolved'))
       : required?multiple(required.dice):tr('目標未達','Target not reached');
+    const plans=strategies[i]||[];
+    const bestPlan=plans.slice().sort((a,b)=>b.rate-a.rate||a.threshold-b.threshold)[0];
+    const eligible=B.qualifying(plans,state.target/100,30);
+    const plan=eligible[0];
     const missing=row.unknown+row.draw;
     const rateText=missing ? tr(`勝利 ${chance(row.rate)}・未判定 ${chance(missing/currentJob.trials)}`,
       `Wins ${chance(row.rate)} · unresolved ${chance(missing/currentJob.trials)}`) : chance(row.rate);
     const detail=(label,value)=>`<div class="small">${esc(label)}　${esc(value)}</div>`;
     const curve=fixedResult(reports[i]).map(r=>`<tr><td>${multiple(r.dice)}</td><td>${chance(r.rate)}</td><td>${r.median==null?'—':duration(Math.round(r.median))}</td></tr>`).join('');
+    const strategyHtml=bestPlan?`<div class="dice-strategy">
+      ${detail(tr('初回自動抽選からの勝率（最良の比較戦略）','Win chance from initial roll (best tested policy)'),chance(bestPlan.rate))}
+      ${detail(tr('推奨維持倍率','Recommended hold threshold'),multiple(bestPlan.threshold)+tr('以上',' or higher'))}
+      ${detail(tr('初回抽選のまま維持した勝率','Win chance without rerolls'),chance(reports[i].find(r=>r.dice==='hold').rate))}
+      <div class="small">${tr('目標勝率の出目条件','Dice condition for target chance')}</div>
+      ${plan?`<strong>${tr(`${plan.rolls}回目までに${multiple(plan.threshold)}以上`,`At least ${multiple(plan.threshold)} by roll ${plan.rolls}`)}</strong>
+        ${detail(tr('条件達成時の勝率','Conditional win chance'),chance(plan.rate))}
+        ${detail(tr('条件達成率','Chance to meet condition'),chance(plan.reach))}
+        ${detail(tr('この戦略の開幕からの勝率','Overall win chance for this policy'),chance(plan.strategyRate))}
+        ${detail(tr('期限・サンプル数','Deadline / samples'),duration((plan.rolls-1)*currentJob.rollPeriod)+' / '+plan.count)}`:
+        `<strong>${tr('目標に届く条件なし（試行範囲内）','No qualifying condition in sampled trials')}</strong>`}
+      <div class="small">${tr('各条件は達成後に倍率を維持する戦略です。','Each policy keeps its multiplier after reaching the threshold.')}</div>
+      </div>`:'';
+    const conditions=eligible.map(r=>`<tr><td>${multiple(r.threshold)}</td><td>${r.rolls}</td><td>${chance(r.rate)}</td><td>${chance(r.reach)}</td><td>${r.count}</td></tr>`).join('');
     return `<article class="stat"><h3>${title(d)}</h3><div class="small">${tr('現在の出目での勝率','Clear chance at selected dice')}</div>
       <div class="value${missing?' smaller':''}">${esc(rateText)}</div>
       ${detail(tr(`必要倍率（勝率${target}）`,`Required dice (${target})`),needed)}
       <div class="small">${tr('討伐時間の中央値','Median clear time')}　<strong id="time${i}">${time}</strong></div>
       ${missing?detail(tr('未判定（相打ち含む）','Unresolved (including ties)'),`${missing} / ${currentJob.trials}`):''}
-      ${data}<details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('倍率別の勝率と戦闘内訳','Dice comparison and battle details')}</summary>
+      ${strategyHtml}${data}<details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('倍率別の勝率と戦闘内訳','Dice comparison and battle details')}</summary>
       <table><thead><tr><th>${tr('出目','Dice')}</th><th>${tr('勝率','Wins')}</th><th>${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
+      ${conditions?`<h4>${tr('目標勝率を満たす条件（倍率別）','Qualifying conditions by threshold')}</h4><table><thead><tr><th>${tr('倍率以上','At least')}</th><th>${tr('何回目まで','By roll')}</th><th>${tr('条件付き勝率','Cond. wins')}</th><th>${tr('達成率','Reach')}</th><th>${tr('件数','N')}</th></tr></thead><tbody>${conditions}</tbody></table>`:''}
       ${detail(tr('勝利試行','Successful runs'),`${row.wins} / ${currentJob.trials}`)}
       ${row.mean==null?'':detail(tr('成功時の平均 / 中央80%の範囲','Mean clear / middle 80%'),`${duration(Math.round(row.mean))} / ${duration(Math.round(row.p10))}–${duration(Math.round(row.p90))}`)}
       ${detail(tr('終了時の平均生存数','Mean survivors at end'),row.survivors.toFixed(1))}
@@ -163,7 +182,7 @@ function cancelWork() {
 function startForecast(job,key) {
   const accept=part=>{
     if (key!==jobKey || !part) return;
-    reports[part.difficulty]=part.scenarios;
+    reports[part.difficulty]=part.scenarios;strategies[part.difficulty]=part.strategies;
     renderForecast();
     if (reports.every(Boolean)) cancelWork();
   };
@@ -184,7 +203,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.6';
+    let url='../assets/js/boss-battle.js?v=19.6.2';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -218,7 +237,7 @@ function update() {
   const job=buildJob(parties,other);
   const key=JSON.stringify(job);
   if (jobKey!==key) {
-    cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);
+    cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);strategies=Array(4).fill(null);
     if (job.units.length) timer=setTimeout(()=>startForecast(job,key),100);
   }
   renderForecast();save();
@@ -228,7 +247,7 @@ function update() {
   function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
-    rules=createMoncolleCharacters(data);state={chars:Array.from({length:3},blank),players:1,other:0,dice:1,overrides:{},
+    rules=createMoncolleCharacters(data);state={chars:Array.from({length:3},blank),players:1,other:0,dice:'hold',overrides:{},
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),allyDice:[1,1,1],
       target:defaults.target,trials:defaults.trials,seed:defaults.seed,baseDamage:defaults.baseDamage,
       growth:defaults.difficultyFactor,specialFactor:defaults.specialFactor,rollPeriod:defaults.rollPeriod,
@@ -244,11 +263,12 @@ function update() {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
           state.allyDice[i]=readDice(old.allyDice?.[i]);
         }
-        if ([50,80,95].includes(old.target)) state.target=old.target;
+        if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;
         if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;
         if (Number.isInteger(old.seed)) state.seed=bounded(old.seed,0,4294967295);
         for (const k of ['baseDamage','growth','specialFactor']) if (positive(old[k])) state[k]=positive(old[k]);
-        if (Number.isInteger(old.rollPeriod)) state.rollPeriod=bounded(old.rollPeriod,1,3600);
+        // v19.6.1 stored an obsolete 6-second reroll period; use the verified 10 seconds.
+        state.rollPeriod=defaults.rollPeriod;
         for (const k of Object.keys(state.flags)) if (typeof old.flags?.[k]==='boolean') state.flags[k]=old.flags[k];
         for (const [k,v] of Object.entries(old.overrides||{})) {
           if (/^[1-4]:[0-3]$/.test(k) && positive(v)) state.overrides[k]=positive(v);
@@ -270,7 +290,7 @@ function update() {
       const index=Number(detail.dataset.detail);
       if (detail.open) openCards.delete(index); else openCards.add(index);
     });
-    for (const k of ['target','trials','seed','baseDamage','growth','specialFactor','rollPeriod']) {
+    for (const k of ['target','trials','seed','baseDamage','growth','specialFactor']) {
       const input=$(k); input.value=state[k];
       input.addEventListener('change',()=>{
         if (input.value!=='' && input.checkValidity() && Number.isFinite(Number(input.value))) state[k]=Number(input.value);
