@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v19.6.3</title>
-  <script defer src="../assets/js/locale.js?v=19.6.3"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=19.6.3">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=19.6.3">
+  <title>ボス戦計算機 v19.6.4</title>
+  <script defer src="../assets/js/locale.js?v=19.6.4"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.6.4">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=19.6.4">
 </head>
 <body>
 <main class="wrap">
@@ -16,7 +16,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v19.6.3</span></h1>
+    <h1>ボス戦計算機 <span class="version">v19.6.4</span></h1>
     <p class="muted" data-en="Enter up to three monsters per player to compare clear chances, dice multipliers and clear times.">自分の編成を入力すると、難易度ごとの勝率・必要な出目倍率・討伐時間が分かります。</p>
   </section>
   <section class="panel">
@@ -45,7 +45,9 @@
     <h2 data-en="Clear chances by difficulty">難易度別の勝算</h2>
     <p class="raid-guide" id="recommend" role="status"></p>
     <div class="stats boss-results" id="results"></div>
-    <p class="muted" data-en="Required dice is the minimum fixed starting multiplier. Strategy conditions reroll every 10 seconds until the threshold is reached, then hold. Conditional win and reach rates are separate. Conditions with fewer than 30 samples are omitted. Times are for successful runs.">必要倍率は開幕から固定した場合の最小倍率です。出目条件は初回自動抽選から、10秒ごとに目標倍率未満なら振り直し、到達後は維持する戦略で計算します。条件達成時の勝率と条件達成率は別です。30件未満の条件は除外します。討伐時間は勝てた試行から求めます。</p>
+    <details class="forecast-detail"><summary data-en="How to read the results">計算結果の見方</summary>
+      <p class="muted" data-en="Required dice is the minimum fixed starting multiplier. Strategy conditions reroll every 10 seconds until the threshold is reached, then hold. Conditional win and reach rates are separate. Conditions with fewer than 30 samples are omitted. Times are for successful runs.">必要倍率は開幕から固定した場合の最小倍率です。出目条件は初回自動抽選から、10秒ごとに目標倍率未満なら振り直し、到達後は維持する戦略で計算します。条件達成時の勝率と条件達成率は別です。30件未満の条件は除外します。討伐時間は勝てた試行から求めます。</p>
+    </details>
   </section>
   <section class="panel">
     <details><summary data-en="Party stats and voting DPS">編成のステータス・投票画面のDPS</summary>
@@ -82,9 +84,9 @@
     </details>
   </section>
 </main>
-<script defer src="../assets/js/catalog-picker.js?v=19.6.3"></script>
-<script defer src="../assets/js/characters.js?v=19.6.3"></script>
-<script defer src="../assets/js/boss-model.js?v=19.6.3"></script>
-<script defer src="../assets/js/boss-battle.js?v=19.6.3"></script>
-<script defer src="../assets/js/boss.js?v=19.6.3"></script>
+<script defer src="../assets/js/catalog-picker.js?v=19.6.4"></script>
+<script defer src="../assets/js/characters.js?v=19.6.4"></script>
+<script defer src="../assets/js/boss-model.js?v=19.6.4"></script>
+<script defer src="../assets/js/boss-battle.js?v=19.6.4"></script>
+<script defer src="../assets/js/boss.js?v=19.6.4"></script>
 </body></html>

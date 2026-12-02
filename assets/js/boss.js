@@ -7,7 +7,7 @@
   const positive=x=>Number.isFinite(Number(x))&&Number(x)>0?Number(x):0;
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const blank=()=>({category:'normal',catalogId:'',mutation:'normal',level:1,limitBreak:0});
-  const B=createBossBattle(), defaults=B.config, openCards=new Set();
+  const B=createBossBattle(), defaults=B.config, openCards=new Set(), openStrategies=new Set();
   let rules,state,activeTeam=0,currentJob,jobKey='',reports=[],strategies=[],timer,worker,workerUrl='';
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
@@ -140,17 +140,20 @@ function renderForecast() {
     const detail=(label,value)=>`<div class="small">${esc(label)}　${esc(value)}</div>`;
     const curve=fixedResult(reports[i]).map(r=>`<tr><td>${multiple(r.dice)}</td><td>${chance(r.rate)}</td><td>${r.median==null?'—':duration(Math.round(r.median))}</td></tr>`).join('');
     const strategyHtml=bestPlan?`<div class="dice-strategy">
-      ${detail(tr('初回自動抽選からの勝率（最良の比較戦略）','Win chance from initial roll (best tested policy)'),chance(bestPlan.rate))}
-      ${detail(tr('推奨維持倍率','Recommended hold threshold'),multiple(bestPlan.threshold)+tr('以上',' or higher'))}
-      ${detail(tr('初回抽選のまま維持した勝率','Win chance without rerolls'),chance(reports[i].find(r=>r.dice==='hold').rate))}
-      <div class="small">${tr('目標勝率の出目条件','Dice condition for target chance')}</div>
-      ${plan?`<strong>${tr(`${plan.rolls}回目までに${multiple(plan.threshold)}以上`,`At least ${multiple(plan.threshold)} by roll ${plan.rolls}`)}</strong>
-        ${detail(tr('条件達成時の勝率','Conditional win chance'),chance(plan.rate))}
-        ${detail(tr('条件達成率','Chance to meet condition'),chance(plan.reach))}
-        ${detail(tr('この戦略の開幕からの勝率','Overall win chance for this policy'),chance(plan.strategyRate))}
-        ${detail(tr('期限・サンプル数','Deadline / samples'),duration((plan.rolls-1)*currentJob.rollPeriod)+' / '+plan.count)}`:
-        `<strong>${tr('目標に届く条件なし（試行範囲内）','No qualifying condition in sampled trials')}</strong>`}
-      <div class="small">${tr('各条件は達成後に倍率を維持する戦略です。','Each policy keeps its multiplier after reaching the threshold.')}</div>
+      ${plan?`<strong class="dice-condition">${tr(`${plan.rolls}回目までに${multiple(plan.threshold)}以上`,`At least ${multiple(plan.threshold)} by roll ${plan.rolls}`)}</strong>
+        <div class="dice-condition-win">${tr('条件達成時の勝率','Win chance if met')} <strong>${chance(plan.rate)}</strong></div>`:
+        `<strong class="dice-condition">${tr('目標勝率に届く出目条件なし','No dice condition meets the target')}</strong>`}
+      <details class="dice-strategy-detail" data-strategy-detail="${i}" ${openStrategies.has(i)?'open':''}>
+        <summary>${tr('詳しい勝率・計算条件','More details')}</summary>
+        ${detail(tr('初回自動抽選からの勝率（最良の比較戦略）','Win chance from initial roll (best tested policy)'),chance(bestPlan.rate))}
+        ${detail(tr('推奨維持倍率','Recommended hold threshold'),multiple(bestPlan.threshold)+tr('以上',' or higher'))}
+        ${detail(tr('初回抽選のまま維持した勝率','Win chance without rerolls'),chance(reports[i].find(r=>r.dice==='hold').rate))}
+        ${plan?`${detail(tr('条件達成率','Chance to meet condition'),chance(plan.reach))}
+          ${detail(tr('この戦略の開幕からの勝率','Overall win chance for this policy'),chance(plan.strategyRate))}
+          ${detail(tr('期限・サンプル数','Deadline / samples'),duration((plan.rolls-1)*currentJob.rollPeriod)+' / '+plan.count)}`:
+          `<div class="small">${tr('試行範囲内で目標を満たす条件が見つかりませんでした。','No qualifying condition in sampled trials.')}</div>`}
+        <div class="small">${tr('各条件は達成後に倍率を維持する戦略です。','Each policy keeps its multiplier after reaching the threshold.')}</div>
+      </details>
       </div>`:'';
     const conditions=eligible.map(r=>`<tr><td>${multiple(r.threshold)}</td><td>${r.rolls}</td><td>${chance(r.rate)}</td><td>${chance(r.reach)}</td><td>${r.count}</td></tr>`).join('');
     return `<article class="stat"><h3>${title(d)}</h3><div class="small">${tr('現在の出目での勝率','Clear chance at selected dice')}</div>
@@ -203,7 +206,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.6.3';
+    let url='../assets/js/boss-battle.js?v=19.6.4';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -287,8 +290,11 @@ function update() {
     });
     $('results').addEventListener('click',ev=>{
       const detail=ev.target.closest('summary')?.parentElement; if (!detail) return;
-      const index=Number(detail.dataset.detail);
-      if (detail.open) openCards.delete(index); else openCards.add(index);
+      const isStrategy=detail.dataset.strategyDetail!==undefined;
+      const raw=isStrategy?detail.dataset.strategyDetail:detail.dataset.detail;
+      if (raw===undefined) return;
+      const index=Number(raw), opened=isStrategy?openStrategies:openCards;
+      if (detail.open) opened.delete(index); else opened.add(index);
     });
     for (const k of ['target','trials','seed','baseDamage','growth','specialFactor']) {
       const input=$(k); input.value=state[k];

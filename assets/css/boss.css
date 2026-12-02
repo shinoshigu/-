@@ -31,3 +31,10 @@ details>summary { cursor:pointer; }
 @media(max-width:580px) { .boss-results { grid-template-columns:minmax(0,1fr); } }
 
 .dice-strategy { margin:10px 0; padding:10px; border:1px solid #d2e1f0; border-radius:8px; background:#f5f9ff; overflow-wrap:anywhere; }
+
+.dice-condition { display:block; color:#153e6d; font-size:1.05rem; line-height:1.5; }
+.dice-condition-win { color:#315171; font-size:.88rem; margin-top:4px; }
+.dice-condition-win strong { color:#154f84; font-size:1.15rem; font-variant-numeric:tabular-nums; }
+.dice-strategy-detail { margin-top:10px; border-top:1px solid #d2e1f0; padding-top:7px; }
+.dice-strategy-detail summary { color:#53667b; font-size:.82rem; font-weight:600; }
+.dice-strategy-detail[open] summary { margin-bottom:7px; }
