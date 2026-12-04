@@ -98,13 +98,18 @@ function initializeMoncolleStage(rules) {
     return String(value ?? '').replaceAll('&', '&amp;').replaceAll('"', '&quot;')
       .replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   }
-  function derivedHtml(r) {
-    const trait = CHARACTERS[r.character]?.label || '特性なし';
-    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${t(trait)}`;
+  function derivedHtml(r, slot) {
+    const entry = CATALOG_BY_ID[slot.catalogId];
+    const odds = entry?.drawDenominator ? "<br>" + t("排出率 1/{0}",entry.drawDenominator.toLocaleString()) : "";
+    const trait = CHARACTERS[r.character] || CHARACTERS.none;
+    const description = trait.trait === 'victoryTickets'
+      ? t('勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',trait.goldTicketRate,trait.rainbowTicketRate)
+      : t(trait.label);
+    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${odds}`;
   }
   function updateDerivedRows() {
     const resolved = resolveParty(state.chars, state.enemyType);
-    charsEl.querySelectorAll('[data-derived]').forEach(el => { el.innerHTML = derivedHtml(resolved[Number(el.dataset.derived)]); });
+    charsEl.querySelectorAll('[data-derived]').forEach(el => { el.innerHTML = derivedHtml(resolved[Number(el.dataset.derived)],state.chars[Number(el.dataset.derived)]); });
   }
   function renderCharacterRows() {
     closeCatalog();
@@ -138,7 +143,7 @@ function initializeMoncolleStage(rules) {
         <select aria-label="${t('キャラ{0}のカテゴリ', i+1)}" data-i="${i}" data-k="category">${Object.entries(CATEGORY_LABELS).map(([category, label]) => `<option value="${category}" ${c.category===category?'selected':''}>${t(label)}</option>`).join('')}<option value="manual" ${c.category==='manual'?'selected':''}>${t('手動')}</option></select>
         ${catalogField}${mutationField}
         ${growthFields}
-        <div class="derived" data-derived="${i}">${derivedHtml(r)}</div>
+        <div class="derived" data-derived="${i}">${derivedHtml(r,c)}</div>
         ${manualFields}
       </div>`;
     }).join('');
@@ -473,9 +478,9 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '19.6.4', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '19.6.5', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v19.6.4-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v19.6.5-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());

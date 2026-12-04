@@ -62,13 +62,15 @@ test('伝説と幻の攻撃間隔を反映したステージ63の戦闘結果', 
 test('タイプ・ゼロの図鑑値・凸と残HPによる攻撃補正', () => {
   const slot = { catalogId:'typeZero', category:'boss', mutation:'normal', level:1, limitBreak:0 };
   const [base] = rules.resolveParty([slot]);
-  assert.equal(base.hp, 864e6);
-  assert.equal(base.power, 43.2e6);
+  const [rainbow80] = rules.resolveParty([{catalogId:'n80',category:'normal',mutation:'rainbow',level:1}]);
+  assert.equal(base.hp, rainbow80.hp);
+  assert.equal(base.power, rainbow80.power);
+  assert.equal(rules.formatStat(base.power, 'bag'), '43.2M');
   assert.equal(base.type, 'boss');
   const [ten] = rules.resolveParty([{...slot, limitBreak:10}]);
   const [raid] = rules.resolveParty([{...slot, limitBreak:10}], 'boss');
-  assert.equal(ten.hp, 1296e6);
-  assert.equal(ten.power, 64.8e6);
+  assert.equal(ten.hp, 1.5 * base.hp);
+  assert.equal(ten.power, 1.5 * base.power);
   assert.equal(raid.hp, 72000);
   assert.equal(raid.power, 4000);
   assert.equal(raid.bossDodge, 0.2);
@@ -82,13 +84,43 @@ test('タイプ・ゼロの図鑑値・凸と残HPによる攻撃補正', () => 
   }
 });
 
+test('特殊キャラと真のペアのステージHP・攻撃力が対応する虹キャラに連動する', () => {
+  const groups = {
+    40:['gomera'], 50:['kabochild','nyarowin','doppa'], 60:['awakenedNyarowin','charlotte'],
+    62:['kyonshina','mikon','ponja'], 64:['nyantaClaus'], 70:['yamata','lovril'], 71:['jk'], 72:['ayatsuritch'],
+    73:['kubinight'], 76:['kingNidra'], 80:['typeZero'],
+  };
+  const catalog = structuredClone(data);
+  Object.assign(catalog.characters.find(e => e.no === 72), {hp:123456, attack:789});
+  const linked = createCharacters(catalog);
+  const slot = (catalogId, mutation='normal', limitBreak=0) => ({
+    catalogId, category:linked.CATALOG_BY_ID[catalogId].category, level:94, mutation, limitBreak,
+  });
+  for (const [no,ids] of Object.entries(groups)) {
+    const [reference] = linked.resolveParty([slot('n'+no,'rainbow')]);
+    for (const id of ids) {
+      const [special] = linked.resolveParty([slot(id)]);
+      assert.equal(special.hp,reference.hp,id);
+      assert.equal(special.power,reference.power,id);
+    }
+  }
+  const [reference] = linked.resolveParty([slot('n72','rainbow')]);
+  const [single] = linked.resolveParty([slot('mikon')]);
+  const pair = linked.resolveParty([slot('mikon','normal',2),slot('ponja'),slot('mikon')]);
+  assert.equal(pair[0].power,reference.power*1.1);
+  assert.equal(pair[0].hp,reference.hp*1.1);
+  assert.equal(pair[1].power,reference.power);
+  assert.equal(pair[1].hp,reference.hp);
+  assert.deepEqual(pair[2],single);
+});
+
 test('ステージ1で各カテゴリが所定の間隔で2撃目を出す', () => {
   // The enemy has 30 HP. With 15 damage and ample HP, the second hit is the first kill.
   // With salt=0, the initial attack phase of one ally on stage 1 is the ninth RNG draw.
   let seed = 2654435761;
   for (let i = 0; i < 9; i++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; }
   const phase = (seed >>> 0) / 4294967296;
-  for (const [id, period] of [['n01', 1], ['mikon', 2.5], ['lovril', 2.5], ['typeZero', 2]]) {
+  for (const [id, period] of [['n01', 1], ['mikon', 2.5], ['lovril', 2.5], ['nyantaClaus',2.5], ['typeZero', 2]]) {
     const entry = rules.CATALOG_BY_ID[id];
     const [unit] = rules.resolveParty([{catalogId:id, category:entry.category, level:1}]);
     const party = [{...unit, power:15, hp:1e6}];
@@ -96,6 +128,23 @@ test('ステージ1で各カテゴリが所定の間隔で2撃目を出す', () 
     assert.equal(simulation.estimate(1, party, 1, secondHit - 0.0001).kills, 0, id);
     assert.equal(simulation.estimate(1, party, 1, secondHit + 0.0001).kills, 1 / (secondHit + 0.0001), id);
   }
+});
+
+test('ニャンタクロースのLv1・0凸図鑑表示とボス戦の報酬特性', () => {
+  const e = rules.CATALOG_BY_ID.nyantaClaus;
+  const [unit] = rules.resolveParty([{catalogId:e.id, category:e.category, level:1, limitBreak:0}]);
+  assert.equal(e.drawDenominator,150000);
+  assert.equal(rules.formatStat(unit.hp,'bag'),'46.7M');
+  assert.equal(rules.formatStat(unit.power,'bag'),'2.3M');
+  const trait = rules.CHARACTERS[e.character];
+  assert.equal(trait.goldTicketRate,1.2);
+  assert.equal(trait.rainbowTicketRate,1.5);
+  const boss = require('../assets/js/boss-model.js');
+  const slots = [{catalogId:e.id, level:1, limitBreak:0}];
+  const [row] = boss.raidParty(slots,rules,0);
+  assert.equal(row.attack,2*boss.baseAttack(64));
+  assert.equal(row.attack,row.expected);
+  assert.equal(row.trait,trait.trait);
 });
 
 test('餌は46から計上し、討伐数ゼロでも順位計算が完了する', () => {

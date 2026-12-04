@@ -9,13 +9,29 @@ function createMoncolleCharacters(data) {
   const growth = data.normalGrowth;
   if (!Number.isFinite(CHARACTERS.lovril.interval) || CHARACTERS.lovril.interval <= 0)
     throw new Error('ラブリルの回復間隔には正の秒数を指定してください');
-  const CATEGORY_LABELS = { normal: '通常', legend: '伝説', illusion: '幻', boss: 'ボス' };
+  const CATEGORY_LABELS = { normal: '通常', legend: '伝説', illusion: '幻', boss: 'ボス', christmas: 'クリスマス限定' };
   const ATTACK_PERIODS = { normal: 1, legend: 2.5, boss: 2 };
   const categories = Object.fromEntries(Object.keys(CATEGORY_LABELS).map(key => [key, []]));
-  function attackType(category) { return category === 'illusion' ? 'legend' : category; }
-  function supportsLimitBreak(category) { return category === 'legend' || category === 'illusion' || category === 'boss'; }
+  function attackType(category) { return category === 'illusion' || category === 'christmas' ? 'legend' : category; }
+  function supportsLimitBreak(category) { return attackType(category) === 'legend' || category === 'boss'; }
   const CATALOG_BY_ID = Object.create(null);
-  const numbers = new Set();
+  const normalStats = new Map();
+  for (const row of data.characters) {
+    if (row.category !== 'normal') continue;
+    if (!Number.isInteger(row.no) || row.no < 1 || normalStats.has(row.no))
+      throw new Error('図鑑番号を確認してください ' + row.id);
+    const scale = growth.ratio ** (row.no - 1);
+    normalStats.set(row.no, {
+      hp: row.hp ?? growth.hp * scale,
+      attack: row.attack ?? growth.attack * scale,
+    });
+  }
+  function rainbowStats(no) {
+    const base = normalStats.get(no);
+    if (!base) throw new Error('対応する虹の図鑑番号を確認してください ' + no);
+    const multiplier = MUTATIONS.normal.rainbow[1];
+    return { hp:base.hp * multiplier, attack:base.attack * multiplier };
+  }
   const modelIds = new Set();
   const CATALOG = data.characters.map(row => {
     const { id, name, category, no, modelId } = row;
@@ -24,18 +40,12 @@ function createMoncolleCharacters(data) {
       throw new Error('キャラID・名前・カテゴリを確認してください ' + id);
     if (modelId && modelIds.has(modelId)) throw new Error('画像モデルIDが重複しています ' + modelId);
     if (modelId) modelIds.add(modelId);
-    let hp = row.hp, attack = row.attack;
-    if (category === 'normal') {
-      if (!Number.isInteger(no) || no < 1 || numbers.has(no)) throw new Error('図鑑番号を確認してください ' + id);
-      numbers.add(no);
-      const scale = Math.pow(growth.ratio, no - 1);
-      hp ??= growth.hp * scale;
-      attack ??= growth.attack * scale;
-    }
+    const { hp, attack } = category === 'normal' ? normalStats.get(no) : rainbowStats(bossRules.equivalents[id]);
     const character = row.character ?? 'none';
     if (!Number.isFinite(hp) || hp <= 0 || !Number.isFinite(attack) || attack <= 0 || !Object.hasOwn(CHARACTERS, character))
       throw new Error('基礎ステータス・特性を確認してください ' + id);
     const entry = { id, no, name, nameEn: row.nameEn, category, modelId, hp, attack, character, type: attackType(category) };
+    if (row.drawDenominator) entry.drawDenominator = row.drawDenominator;
     CATALOG_BY_ID[id] = entry;
     categories[category].push(entry);
     return entry;
@@ -81,7 +91,7 @@ function createMoncolleCharacters(data) {
       return bossRules.characterStats(entry, {mutation, level}, paired, 0).attack;
     }
     // Paired Lv120/125 at 10 limit breaks display 104.7M/108.5M.
-    const base = paired && (entry.id === 'mikon' || entry.id === 'ponja') ? data.pairedStats.attack : entry.attack;
+    const base = paired && (entry.id === 'mikon' || entry.id === 'ponja') ? rainbowStats(bossRules.pairedRainbowNo).attack : entry.attack;
     const form = {category:entry.category, mutation, limitBreak};
     return base * levelGrowth(level) * mutationMultiplier(form) * limitBreakMultiplier(form);
   }
@@ -99,7 +109,7 @@ function createMoncolleCharacters(data) {
       const levelMultiplier = levelGrowth(c.level);
       if (entry && entry.category === c.category) {
         const truePair = truePowerIndexes.has(index);
-        const baseHp = truePair ? data.pairedStats.hp : entry.hp;
+        const baseHp = truePair ? rainbowStats(bossRules.pairedRainbowNo).hp : entry.hp;
         const growthMultiplier = levelMultiplier * mutationMultiplier(c);
         const limitMultiplier = limitBreakMultiplier(c);
         const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c)) : null;

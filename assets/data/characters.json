@@ -4,10 +4,6 @@
     "attack": 3,
     "ratio": 1.2
   },
-  "pairedStats": {
-    "hp": 200900000,
-    "attack": 10049000
-  },
   "mutations": {
     "normal": {
       "normal": [
@@ -46,6 +42,12 @@
     "none": {
       "label": "特性なし",
       "trait": "none"
+    },
+    "nyantaClaus": {
+      "label": "ニャンタクロース（ボス勝利時のチケット入手率アップ）",
+      "trait": "victoryTickets",
+      "goldTicketRate": 1.2,
+      "rainbowTicketRate": 1.5
     },
     "nyarowin": {
       "label": "ニャロウィン（コイン+10%）",
@@ -762,8 +764,6 @@
       "name": "ニャロウィン",
       "category": "legend",
       "modelId": "legend-01",
-      "hp": 3600000,
-      "attack": 182000,
       "character": "nyarowin",
       "nameEn": "Nyalloween"
     },
@@ -772,8 +772,6 @@
       "name": "覚醒ニャロウィン",
       "category": "legend",
       "modelId": "legend-02",
-      "hp": 22500000,
-      "attack": 1100000,
       "character": "awakenedNyarowin",
       "nameEn": "Nyaloween EX"
     },
@@ -782,8 +780,6 @@
       "name": "カボチャイルド",
       "category": "legend",
       "modelId": "legend-03",
-      "hp": 3600000,
-      "attack": 182000,
       "character": "kabochild",
       "nameEn": "Kabochild"
     },
@@ -792,8 +788,6 @@
       "name": "キョンシーナ",
       "category": "legend",
       "modelId": "legend-04",
-      "hp": 32400000,
-      "attack": 1620000,
       "character": "kyonshina",
       "nameEn": "Kyonshina"
     },
@@ -802,8 +796,6 @@
       "name": "ヤマタノコロチ",
       "category": "legend",
       "modelId": "legend-05",
-      "hp": 139500000,
-      "attack": 6900000,
       "character": "yamata",
       "nameEn": "Yamatanokorochi"
     },
@@ -812,8 +804,6 @@
       "name": "アヤツリッチ",
       "category": "legend",
       "modelId": "legend-06",
-      "hp": 200900000,
-      "attack": 10047000,
       "character": "ayatsuritch",
       "nameEn": "Ayatsuritch"
     },
@@ -822,8 +812,6 @@
       "name": "ミコン",
       "category": "legend",
       "modelId": "legend-07",
-      "hp": 32400000,
-      "attack": 1600000,
       "character": "mikon",
       "nameEn": "Mikon"
     },
@@ -832,8 +820,6 @@
       "name": "ポンジャ",
       "category": "legend",
       "modelId": "legend-08",
-      "hp": 32400000,
-      "attack": 1600000,
       "character": "ponja",
       "nameEn": "Ponja"
     },
@@ -842,8 +828,6 @@
       "name": "JK",
       "category": "legend",
       "modelId": "legend-10",
-      "hp": 167400000,
-      "attack": 8370000,
       "character": "jk",
       "nameEn": "JK"
     },
@@ -852,8 +836,6 @@
       "name": "キングニドラ",
       "category": "legend",
       "modelId": "legend-09",
-      "hp": 416700000,
-      "attack": 20837000,
       "character": "kingNidra",
       "nameEn": "King Nidra"
     },
@@ -862,8 +844,6 @@
       "name": "ゴチャメラ",
       "category": "illusion",
       "modelId": "illusion-01",
-      "hp": 587900,
-      "attack": 29300,
       "character": "none",
       "nameEn": "Gochamera"
     },
@@ -872,8 +852,6 @@
       "name": "ドッパー",
       "category": "illusion",
       "modelId": "illusion-02",
-      "hp": 3600000,
-      "attack": 182000,
       "character": "doppa",
       "nameEn": "Dopper"
     },
@@ -882,8 +860,6 @@
       "name": "シャーロット",
       "category": "illusion",
       "modelId": "illusion-03",
-      "hp": 22500000,
-      "attack": 1100000,
       "character": "none",
       "nameEn": "Charlotte"
     },
@@ -892,8 +868,6 @@
       "name": "ラブリル",
       "category": "illusion",
       "modelId": "illusion-04",
-      "hp": 139500000,
-      "attack": 6977000,
       "character": "lovril",
       "nameEn": "Labril"
     },
@@ -902,8 +876,6 @@
       "name": "クビナイト",
       "category": "illusion",
       "modelId": "illusion-05",
-      "hp": 241100000,
-      "attack": 12055000,
       "character": "kubinight",
       "nameEn": "Kubiknight"
     },
@@ -911,10 +883,16 @@
       "id": "typeZero",
       "name": "タイプ・ゼロ",
       "category": "boss",
-      "hp": 864000000,
-      "attack": 43200000,
       "character": "typeZero",
       "nameEn": "Type-ZERO"
+    },
+    {
+      "id": "nyantaClaus",
+      "name": "ニャンタクロース",
+      "nameEn": "Nyanta Claus",
+      "category": "christmas",
+      "drawDenominator": 150000,
+      "character": "nyantaClaus"
     }
   ]
 }

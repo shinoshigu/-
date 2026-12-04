@@ -52,6 +52,8 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
+    if (entry.drawDenominator) lines.push(t('排出率 1/{0}',fmt(entry.drawDenominator)));
+    if (entry.category === 'christmas') lines.push(t('虹No.{0}相当として推定',M.equivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
       part.textContent = line;
@@ -206,7 +208,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.6.4';
+    let url='../assets/js/boss-battle.js?v=19.6.5';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -226,6 +228,11 @@ function update() {
   const other=knownEmpty?state.other:0;
   const active=parties[activeTeam], hasJK=active.some(row=>row.trait==='jk')&&state.flags.traits;
   active.forEach((row,i)=>renderCharacter(teamSlots(activeTeam)[i],row,i,hasJK));
+  const ticketBonus = $('ticket-bonus');
+  const ticketTrait = rules.CHARACTERS.nyantaClaus;
+  ticketBonus.hidden = !(state.flags.traits && active.some(row => row.trait === ticketTrait.trait));
+  ticketBonus.textContent = ticketBonus.hidden ? '' :
+    t('勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',ticketTrait.goldTicketRate,ticketTrait.rainbowTicketRate);
   $('attack').textContent=fmt(own.attack);
   const expected=parties.map(rows=>rows.reduce((sum,u)=>sum+(state.flags.traits?u.expected:u.attack),0)/M.attackInterval);
   $('dps').textContent=(expected[0]*startingDice(state.dice)).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});

@@ -3,7 +3,7 @@
   'use strict';
   const equivalents = Object.freeze({
     gomera:40, nyarowin:50, kabochild:50, doppa:50, awakenedNyarowin:60,
-    charlotte:60, kyonshina:62, mikon:62, ponja:62, yamata:70, lovril:70,
+    charlotte:60, kyonshina:62, mikon:62, ponja:62, nyantaClaus:64, yamata:70, lovril:70,
     jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
   });
   const difficulties = [
@@ -13,6 +13,7 @@
     {name:'最高', en:'Highest', hp:[3979800,7521822,11063844,14753400], estimated:[false,false,false,false], voteThreshold:36000},
   ];
   const attackInterval = 2;
+  const pairedRainbowNo = 72;
   const diceMultipliers = [1, 1.4, 1.8, 2.2, 2.6, 3];
   const bounded = (value,min,max) => Math.max(min,Math.min(max,Math.round(Number(value)||min)));
   function baseAttack(number) {
@@ -25,7 +26,7 @@
   }
   function characterStats(entry, slot, paired, limitBreak) {
     if (!entry) return {hp:0, attack:0, expected:0, paired:false};
-    let number = entry.category === 'normal' ? entry.no : paired ? 72 : equivalents[entry.id];
+    let number = entry.category === 'normal' ? entry.no : paired ? pairedRainbowNo : equivalents[entry.id];
     if (entry.category === 'illusion') number += ({dark:1, awakened:2}[slot.mutation] || 0);
     if (!Number.isFinite(number)) return {hp:0, attack:0, expected:0, paired:false, unsupported:true};
 
@@ -73,7 +74,7 @@
     const attacks = Math.ceil(hp/damage);
     return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
   }
-  const api = {equivalents, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
+  const api = {equivalents, pairedRainbowNo, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   else root.moncolleBossModel=api;
 })(typeof globalThis==='object' ? globalThis : this);
