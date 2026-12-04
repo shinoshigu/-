@@ -832,6 +832,14 @@
       "nameEn": "JK"
     },
     {
+      "id": "kingNidra",
+      "name": "キングニドラ",
+      "category": "legend",
+      "modelId": "legend-09",
+      "character": "kingNidra",
+      "nameEn": "King Nidra"
+    },
+    {
       "id": "nyantaClaus",
       "name": "ニャンタクロース",
       "nameEn": "Nyanta Claus",
@@ -839,14 +847,6 @@
       "availability": "クリスマス限定",
       "drawDenominator": 150000,
       "character": "nyantaClaus"
-    },
-    {
-      "id": "kingNidra",
-      "name": "キングニドラ",
-      "category": "legend",
-      "modelId": "legend-09",
-      "character": "kingNidra",
-      "nameEn": "King Nidra"
     },
     {
       "id": "gomera",
