@@ -3,7 +3,7 @@ function createBossBattle() {
   'use strict';
   const config = Object.freeze({
     firstAlly:2, allyInterval:2, firstBoss:6, bossInterval:6, specialEvery:3,
-    baseDamage:1500, difficultyFactor:1.3, specialFactor:2, rollPeriod:10,
+    highestDamage:3700, stepDown:0.7, specialFactor:2, rollPeriod:10,
     cap:3600, trials:1000, seed:196, target:80,
   });
   const multipliers = [1,1.4,1.8,2.2,2.6,3];
@@ -22,8 +22,10 @@ function createBossBattle() {
       return (state>>>0)/4294967296;
     };
   }
-  function enemyHit(index, base=config.baseDamage, growth=config.difficultyFactor) {
-    return base * growth**index;
+  function enemyHit(index, highest=config.highestDamage, stepDown=config.stepDown) {
+    const stepsBelowHighest = 3 - index;
+    // Eliminate floating-point residue at exact HP thresholds (e.g. 1,813).
+    return Number((highest * stepDown ** stepsBelowHighest).toPrecision(15));
   }
   function roll(value,rng) {
     if (value==='random' || value==='hold' || typeof value==='object') return distribution[Math.floor(216*rng())];

@@ -18,7 +18,17 @@ test('全216通りの出目、平均倍率、難易度別の通常・SP',()=>{
   }
   assert.deepEqual(B.multipliers.map(m=>counts.get(m)),[18,60,78,45,9,6]);
   assert.ok(Math.abs(B.meanDice-1.772222222222222)<1e-12);
-  [1500,1950,2535,3295.5].forEach((m,i)=>assert.ok(Math.abs(B.enemyHit(i)-m)<1e-9));
+  assert.deepEqual([0,1,2,3].map(i=>B.enemyHit(i)),[1269.1,1813,2590,3700]);
+});
+
+test('最高難易度の実測ダメージと設定倍率を戦闘に反映する',()=>{
+  const damage=B.enemyHit(3);
+  assert.deepEqual([0,1,2,3].map(i=>B.enemyHit(i,4000)),[1372,1960,2800,4000]);
+  assert.deepEqual([0,1,2,3].map(i=>B.enemyHit(i,4000,0.5)),[500,1000,2000,4000]);
+  assert.equal(fight([unit(1813)],1e6,B.enemyHit(1),{},()=>1,6).outcome,'loss');
+  for (const [cap,taken] of [[6,3700],[12,7400],[18,14800]]) {
+    assert.equal(fight([unit(101869)],1e6,damage,{},()=>1,cap).taken,taken);
+  }
 });
 
 test('2秒初撃・6/12秒通常・18秒SPと同時撃破',()=>{

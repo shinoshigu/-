@@ -53,11 +53,6 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
-    if (entry.drawDenominator) {
-      const availability = entry.availability ? t(entry.availability) + ' · ' : '';
-      lines.push(availability + t('排出率 1/{0}',fmt(entry.drawDenominator)));
-    }
-    if (entry.id === 'nyantaClaus') lines.push(t('虹No.{0}相当として推定',M.equivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
       part.textContent = line;
@@ -84,12 +79,12 @@ function drawTabs() {
 
 function startingDice(value) {return typeof value==='number'?value:B.meanDice;}
 
-function readDice(value) {return ['random','mean','hold'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):1;}
+function readDice(value) {return ['random','mean','hold'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):'random';}
 
 function buildJob(parties,other) {
   const traits=rules.CHARACTERS;
   return {units:parties.flat().filter(u=>u.hp>0 && u.attack>0),
-    bosses:M.difficulties.map((_,i)=>({hp:hpValue(i),damage:B.enemyHit(i,state.baseDamage,state.growth)})),
+    bosses:M.difficulties.map((_,i)=>({hp:hpValue(i),damage:B.enemyHit(i,state.highestDamage,state.stepDown)})),
     traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
@@ -212,7 +207,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.6.7';
+    let url='../assets/js/boss-battle.js?v=19.6.9';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -236,7 +231,7 @@ function update() {
   const ticketTrait = rules.CHARACTERS.nyantaClaus;
   ticketBonus.hidden = !(state.flags.traits && active.some(row => row.trait === ticketTrait.trait));
   ticketBonus.textContent = ticketBonus.hidden ? '' :
-    t('勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',ticketTrait.goldTicketRate,ticketTrait.rainbowTicketRate);
+    t('ボス戦勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',ticketTrait.goldTicketRate,ticketTrait.rainbowTicketRate);
   $('attack').textContent=fmt(own.attack);
   const expected=parties.map(rows=>rows.reduce((sum,u)=>sum+(state.flags.traits?u.expected:u.attack),0)/M.attackInterval);
   $('dps').textContent=(expected[0]*startingDice(state.dice)).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});
@@ -261,10 +256,10 @@ function update() {
   function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
-    rules=createMoncolleCharacters(data);state={chars:Array.from({length:3},blank),players:1,other:0,dice:'hold',overrides:{},
-      allies:Array.from({length:3},()=>Array.from({length:3},blank)),allyDice:[1,1,1],
-      target:defaults.target,trials:defaults.trials,seed:defaults.seed,baseDamage:defaults.baseDamage,
-      growth:defaults.difficultyFactor,specialFactor:defaults.specialFactor,rollPeriod:defaults.rollPeriod,
+    rules=createMoncolleCharacters(data);state={settingsVersion:3,chars:Array.from({length:3},blank),players:1,other:0,dice:'random',overrides:{},
+      allies:Array.from({length:3},()=>Array.from({length:3},blank)),allyDice:Array(3).fill('random'),
+      target:defaults.target,trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
+      stepDown:defaults.stepDown,specialFactor:defaults.specialFactor,rollPeriod:defaults.rollPeriod,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
       const old = JSON.parse(localStorage.getItem(storage)||'null');
@@ -272,15 +267,28 @@ function update() {
         if (Array.isArray(old.chars) && old.chars.length===3) state.chars=old.chars.map(normalize);
         state.players=bounded(old.players,1,4);
         state.other=positive(old.other);
-        state.dice=readDice(old.dice);
+        const legacy=old.settingsVersion == null;
+        state.dice=legacy && old.dice==='hold' ? 'random' : readDice(old.dice);
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
-          state.allyDice[i]=readDice(old.allyDice?.[i]);
+          const savedDice=readDice(old.allyDice?.[i]);
+          state.allyDice[i]=legacy && savedDice===1 ? 'random' : savedDice;
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;
         if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;
         if (Number.isInteger(old.seed)) state.seed=bounded(old.seed,0,4294967295);
-        for (const k of ['baseDamage','growth','specialFactor']) if (positive(old[k])) state[k]=positive(old[k]);
+        if (positive(old.specialFactor)) state.specialFactor=positive(old.specialFactor);
+        if (legacy) {
+          const base=positive(old.baseDamage)||1500, growth=positive(old.growth)||1.3;
+          if (base!==1500 || growth!==1.3) {
+            state.highestDamage=base*growth**3;
+            state.stepDown=1/growth;
+          }
+        } else {
+          state.highestDamage=positive(old.highestDamage)||defaults.highestDamage;
+          if (old.settingsVersion===2 && positive(old.growth)) state.stepDown=1/Number(old.growth);
+          else state.stepDown=positive(old.stepDown)||defaults.stepDown;
+        }
         // v19.6.1 stored an obsolete 6-second reroll period; use the verified 10 seconds.
         state.rollPeriod=defaults.rollPeriod;
         for (const k of Object.keys(state.flags)) if (typeof old.flags?.[k]==='boolean') state.flags[k]=old.flags[k];
@@ -307,10 +315,12 @@ function update() {
       const index=Number(raw), opened=isStrategy?openStrategies:openCards;
       if (detail.open) opened.delete(index); else opened.add(index);
     });
-    for (const k of ['target','trials','seed','baseDamage','growth','specialFactor']) {
+    for (const k of ['target','trials','seed','highestDamage','stepDown','specialFactor']) {
       const input=$(k); input.value=state[k];
       input.addEventListener('change',()=>{
-        if (input.value!=='' && input.checkValidity() && Number.isFinite(Number(input.value))) state[k]=Number(input.value);
+        const value=input.valueAsNumber;
+        if (k==='stepDown' && input.value==='' && !input.validity.badInput) state.stepDown=defaults.stepDown;
+        else if (input.checkValidity() && Number.isFinite(value) && (k!=='stepDown'||value>0)) state[k]=value;
         input.value=state[k]; update();
       });
     }
