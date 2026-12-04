@@ -9,10 +9,10 @@ function createMoncolleCharacters(data) {
   const growth = data.normalGrowth;
   if (!Number.isFinite(CHARACTERS.lovril.interval) || CHARACTERS.lovril.interval <= 0)
     throw new Error('ラブリルの回復間隔には正の秒数を指定してください');
-  const CATEGORY_LABELS = { normal: '通常', legend: '伝説', illusion: '幻', boss: 'ボス', christmas: 'クリスマス限定' };
+  const CATEGORY_LABELS = { normal: '通常', legend: '伝説', illusion: '幻', boss: 'ボス' };
   const ATTACK_PERIODS = { normal: 1, legend: 2.5, boss: 2 };
   const categories = Object.fromEntries(Object.keys(CATEGORY_LABELS).map(key => [key, []]));
-  function attackType(category) { return category === 'illusion' || category === 'christmas' ? 'legend' : category; }
+  function attackType(category) { return category === 'illusion' ? 'legend' : category; }
   function supportsLimitBreak(category) { return attackType(category) === 'legend' || category === 'boss'; }
   const CATALOG_BY_ID = Object.create(null);
   const normalStats = new Map();
@@ -46,12 +46,17 @@ function createMoncolleCharacters(data) {
       throw new Error('基礎ステータス・特性を確認してください ' + id);
     const entry = { id, no, name, nameEn: row.nameEn, category, modelId, hp, attack, character, type: attackType(category) };
     if (row.drawDenominator) entry.drawDenominator = row.drawDenominator;
+    if (row.availability) entry.availability = row.availability;
     CATALOG_BY_ID[id] = entry;
     categories[category].push(entry);
     return entry;
   });
   categories.normal.sort((a, b) => a.no - b.no);
   function catalogEntries(category) { return Object.hasOwn(categories, category) ? categories[category] : []; }
+  function savedCategory(slot) {
+    const entry = CATALOG_BY_ID[slot?.catalogId || slot?.id];
+    return entry?.category || (slot?.category === 'christmas' ? 'legend' : slot?.category);
+  }
 
   const UNITS = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 };
   const BOSS_MODEL = {
@@ -127,7 +132,7 @@ function createMoncolleCharacters(data) {
   }
 
   return { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, attackType, supportsLimitBreak,
-    catalogEntries, catalogLabel, formatStat, attackAtLevel, pairedSlots, resolveParty };
+    catalogEntries, savedCategory, catalogLabel, formatStat, attackAtLevel, pairedSlots, resolveParty };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleCharacters;

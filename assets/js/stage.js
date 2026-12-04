@@ -35,11 +35,10 @@ function initializeMoncolleStage(rules) {
   }
 
   function normalizeChar(c) {
-    if (c && (Object.hasOwn(CATEGORY_LABELS, c.category) || c.category === 'manual')) {
+    const category = rules.savedCategory(c);
+    if (Object.hasOwn(CATEGORY_LABELS, category) || category === 'manual') {
       const level = Math.min(150, Math.max(1, Math.round(Number(c.level) || 1)));
       const limitBreak = Math.min(10, Math.max(0, Math.round(Number(c.limitBreak) || 0)));
-      const savedEntry = CATALOG_BY_ID[c.catalogId];
-      const category = savedEntry?.category || c.category;
       const allowedMutation = MUTATIONS[category] || {};
       const mutation = Object.hasOwn(allowedMutation, c.mutation) ? c.mutation : 'normal';
       return {
@@ -100,7 +99,8 @@ function initializeMoncolleStage(rules) {
   }
   function derivedHtml(r, slot) {
     const entry = CATALOG_BY_ID[slot.catalogId];
-    const odds = entry?.drawDenominator ? "<br>" + t("排出率 1/{0}",entry.drawDenominator.toLocaleString()) : "";
+    const availability = entry?.availability ? t(entry.availability) + ' · ' : '';
+    const odds = entry?.drawDenominator ? "<br>" + availability + t("排出率 1/{0}",entry.drawDenominator.toLocaleString()) : "";
     const trait = CHARACTERS[r.character] || CHARACTERS.none;
     const description = trait.trait === 'victoryTickets'
       ? t('勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',trait.goldTicketRate,trait.rainbowTicketRate)
@@ -478,9 +478,9 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '19.6.5', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '19.6.6', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v19.6.5-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v19.6.6-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());

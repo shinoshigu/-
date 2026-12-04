@@ -11,7 +11,8 @@
   let rules,state,activeTeam=0,currentJob,jobKey='',reports=[],strategies=[],timer,worker,workerUrl='';
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
-    const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id];const category=e?.category||(Object.hasOwn(rules.CATEGORY_LABELS,c?.category)?c.category:'normal');
+    const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id], saved=rules.savedCategory(c);
+    const category=Object.hasOwn(rules.CATEGORY_LABELS,saved)?saved:'normal';
     return {category,catalogId:e?.id||'',mutation:Object.hasOwn(rules.MUTATIONS[category]||{},c?.mutation)?c.mutation:'normal',level:bounded(c?.level,1,150),limitBreak:rules.supportsLimitBreak(category)?bounded(c?.limitBreak,0,10):0};
   }
   function save(){try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
@@ -52,8 +53,11 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
-    if (entry.drawDenominator) lines.push(t('排出率 1/{0}',fmt(entry.drawDenominator)));
-    if (entry.category === 'christmas') lines.push(t('虹No.{0}相当として推定',M.equivalents[entry.id]));
+    if (entry.drawDenominator) {
+      const availability = entry.availability ? t(entry.availability) + ' · ' : '';
+      lines.push(availability + t('排出率 1/{0}',fmt(entry.drawDenominator)));
+    }
+    if (entry.id === 'nyantaClaus') lines.push(t('虹No.{0}相当として推定',M.equivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
       part.textContent = line;
@@ -208,7 +212,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.6.5';
+    let url='../assets/js/boss-battle.js?v=19.6.6';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;

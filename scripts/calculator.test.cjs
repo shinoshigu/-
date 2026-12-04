@@ -132,6 +132,10 @@ test('ステージ1で各カテゴリが所定の間隔で2撃目を出す', () 
 
 test('ニャンタクロースのLv1・0凸図鑑表示とボス戦の報酬特性', () => {
   const e = rules.CATALOG_BY_ID.nyantaClaus;
+  const legends = rules.catalogEntries('legend').map(entry => entry.id);
+  assert.equal(legends[legends.indexOf('jk')+1], e.id);
+  assert.equal(rules.savedCategory({category:'christmas',catalogId:e.id}), 'legend');
+  assert.equal(rules.savedCategory({category:'christmas',catalogId:''}), 'legend');
   const [unit] = rules.resolveParty([{catalogId:e.id, category:e.category, level:1, limitBreak:0}]);
   assert.equal(e.drawDenominator,150000);
   assert.equal(rules.formatStat(unit.hp,'bag'),'46.7M');

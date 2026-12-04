@@ -832,6 +832,15 @@
       "nameEn": "JK"
     },
     {
+      "id": "nyantaClaus",
+      "name": "ニャンタクロース",
+      "nameEn": "Nyanta Claus",
+      "category": "legend",
+      "availability": "クリスマス限定",
+      "drawDenominator": 150000,
+      "character": "nyantaClaus"
+    },
+    {
       "id": "kingNidra",
       "name": "キングニドラ",
       "category": "legend",
@@ -885,14 +894,6 @@
       "category": "boss",
       "character": "typeZero",
       "nameEn": "Type-ZERO"
-    },
-    {
-      "id": "nyantaClaus",
-      "name": "ニャンタクロース",
-      "nameEn": "Nyanta Claus",
-      "category": "christmas",
-      "drawDenominator": 150000,
-      "character": "nyantaClaus"
     }
   ]
 }
