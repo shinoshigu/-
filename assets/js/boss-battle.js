@@ -15,6 +15,11 @@ function createBossBattle() {
   const distribution = Array.from({length:216}, (_,i) =>
     diceValue(i%6+1,Math.floor(i/6)%6+1,Math.floor(i/36)+1));
   const meanDice = distribution.reduce((sum,m)=>sum+m,0)/distribution.length;
+  const rollPools = new Map(multipliers.map(m=>[m,{
+    miss:distribution.filter(value=>value<m), hit:distribution.filter(value=>value>=m)
+  }]));
+  const maxHitRoll = 1+Math.floor(config.cap/config.rollPeriod);
+  function validHitRoll(n) { return Number.isInteger(n) && n>=1 && n<=maxHitRoll; }
   function random(seed) {
     let state = (seed>>>0) || 0x91e10da5;
     return () => {
@@ -27,7 +32,12 @@ function createBossBattle() {
     // Eliminate floating-point residue at exact HP thresholds (e.g. 1,813).
     return Number((highest * stepDown ** stepsBelowHighest).toPrecision(15));
   }
-  function roll(value,rng) {
+  function roll(value,rng,number=1) {
+    if (value?.hitRoll) {
+      const pools=rollPools.get(value.threshold);
+      const pool=number<value.hitRoll?pools.miss:pools.hit;
+      return pool[Math.floor(rng()*pool.length)];
+    }
     if (value==='random' || value==='hold' || typeof value==='object') return distribution[Math.floor(216*rng())];
     return value==='mean' ? meanDice : value;
   }
@@ -55,7 +65,7 @@ function createBossBattle() {
         for (let j=0;j<factors.length;j++) {
           const seeking=typeof settings[j]==='object' && firstHits[j]===null && hp.some((h,i)=>h>0&&units[i].team===j);
           if (settings[j]==='random' || seeking) {
-            factors[j]=roll(settings[j],rng);
+            factors[j]=roll(settings[j],rng,1+time/periodSeconds);
             if (seeking && factors[j]>=settings[j].threshold) firstHits[j]=1+time/periodSeconds;
           }
         }
@@ -115,7 +125,39 @@ function createBossBattle() {
     const requiredHits=firstHits.filter((_,i)=>typeof settings[i]==='object');
     const firstHit=requiredHits.length && requiredHits.every(n=>n!==null) ? Math.max(...requiredHits) : null;
     return {outcome,time,survivors:remaining,damage:boss.hp-Math.max(0,bossHp),
-      taken,dodges,firstHit,remainingHp:hp,life:down.map(t=>t??time)};
+      taken,dodges,firstHit,firstHits,remainingHp:hp,life:down.map(t=>t??time)};
+  }
+  function* timedForecast(job,boss,trialRng) {
+    const settings=[job.dice,...job.allyDice].map((_,i)=>{
+      const threshold=job.rollTargets?.[i];
+      if (!rollPools.has(threshold) || !job.units.some(u=>u.team===i)) return 'random';
+      const hitRoll=job.hitRolls?.[i];
+      return validHitRoll(hitRoll)?{threshold,hitRoll}:{threshold};
+    });
+    const timedTeams=settings.map((_,i)=>i).filter(i=>settings[i].hitRoll);
+    if (!timedTeams.length) return null;
+    let logChance=0;
+    for (const i of timedTeams) {
+      const {threshold,hitRoll}=settings[i], p=rollPools.get(threshold).hit.length/distribution.length;
+      if (p===1 && hitRoll>1) return {impossible:true};
+      logChance+=Math.log(p);
+      if (hitRoll>1) logChance+=(hitRoll-1)*Math.log1p(-p);
+    }
+    const battle={...job,allyDice:settings.slice(1)}, times=[], hpTotals=job.units.map(()=>0);
+    let reached=0,winsWithoutHit=0;
+    for (let trial=0;trial<job.trials;trial++) {
+      const r=simulate(battle,boss,settings[0],trialRng(trial));
+      if (timedTeams.every(i=>r.firstHits[i]===settings[i].hitRoll)) {
+        reached++;
+        if (r.outcome==='win') times.push(r.time);
+        for (let i=0;i<hpTotals.length;i++) hpTotals[i]+=r.remainingHp[i];
+      } else if (r.outcome==='win') winsWithoutHit++;
+      if ((trial+1)%32===0) yield null;
+    }
+    times.sort((a,b)=>a-b);
+    const n=times.length;
+    return {logChance,reached,wins:n,winsWithoutHit,median:n?(times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/2:null,
+      meanRemainingHp:reached?hpTotals.map(v=>v/reached):null};
   }
   function targetPlans(job) {
     const power=Array(job.allyDice.length+1).fill(0);
@@ -148,13 +190,13 @@ function createBossBattle() {
     const plans=targetPlans(job);
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
+      const trialRng=trial=>random((job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0);
       for (const {dice,shared=false,current,battle} of options) {
         const times=[],life=job.units.map(()=>0),hpTotals=job.units.map(()=>0);
         let unknown=0,draw=0,loss=0,lossDamage=0,lossTime=0,survivors=0,taken=0,dodges=0;
         for (let trial=0;trial<job.trials;trial++) {
           // Reuse the same stream across fixed multipliers to compare the same fights.
-          const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
-          const r=simulate(battle,boss,dice,random(seed));
+          const r=simulate(battle,boss,dice,trialRng(trial));
           if (r.outcome==='win') times.push(r.time);
           else if (r.outcome==='loss') { loss++; lossTime+=r.time; lossDamage+=r.damage; }
           else if (r.outcome==='draw') draw++;
@@ -179,14 +221,14 @@ function createBossBattle() {
           meanRemainingHp:hpTotals.map(h=>h/job.trials)});
       }
       const strategies=[];
-      for (const targets of plans) {
+      const timed=yield* timedForecast(job,boss,trialRng);
+      for (const targets of timed?[]:plans) {
         const dice=targets.map(threshold=>threshold===null?1:{threshold});
         const battle={...job,allyDice:dice.slice(1)};
         const reached=[],won=[],unresolved=[],hpTotals=job.units.map(()=>0);
         let wins=0,unknown=0;
         for (let trial=0;trial<job.trials;trial++) {
-          const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
-          const r=simulate(battle,boss,dice[0],random(seed));
+          const r=simulate(battle,boss,dice[0],trialRng(trial));
           for (let i=0;i<hpTotals.length;i++) hpTotals[i]+=r.remainingHp[i];
           const win=r.outcome==='win', uncertain=r.outcome==='unknown'||r.outcome==='draw';
           if (win) wins++;
@@ -208,7 +250,7 @@ function createBossBattle() {
         }
         strategies.push({targets,wins,unknown,rate:wins/job.trials,deadlines,meanRemainingHp:hpTotals.map(h=>h/job.trials)});
       }
-      yield {difficulty:d,scenarios,strategies};
+      yield {difficulty:d,scenarios,strategies,timed};
     }
   }
   // Select the most attainable qualifying deadline for each threshold. Ignore tiny samples.
@@ -218,7 +260,7 @@ function createBossBattle() {
       return deadline?{...deadline,targets:s.targets,strategyRate:s.rate,meanRemainingHp:s.meanRemainingHp}:null;
     }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls);
   }
-  return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying};
+  return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying,maxHitRoll,validHitRoll};
 }
 function runBossWorker(event) {
   for (const result of createBossBattle().forecast(event.data)) {

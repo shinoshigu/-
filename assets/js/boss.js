@@ -8,7 +8,7 @@
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const blank=()=>({category:'normal',catalogId:'',mutation:'normal',level:1,limitBreak:0});
   const B=createBossBattle(), defaults=B.config, openCards=new Set();
-  let rules,state,activeTeam=0,activeDifficulty=0,currentJob,jobKey='',reports=[],strategies=[],timer,worker,workerUrl='';
+  let rules,state,activeTeam=0,activeDifficulty=0,currentJob,jobKey='',reports=[],strategies=[],timedReports=[],timer,worker,workerUrl='';
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id], saved=rules.savedCategory(c);
@@ -74,7 +74,9 @@ function renderRollTargets() {
     const id='roll-target-'+i;
     const label=tr(teamName(i)+'の目標出目',teamName(i)+' · target roll');
     const options=B.multipliers.map(m=>`<option value="${m}" ${m===state.rollTargets[i]?'selected':''}>${multiple(m)}${tr('以上',' or higher')}</option>`).join('');
-    return `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-target-team="${i}"><option value="">${tr('おまかせ','Auto')}</option>${options}</select></div>`;
+    const roundLabel=tr(teamName(i)+'の初めて出る回',teamName(i)+' · first qualifying roll');
+    return `<div class="roll-fields"><div class="field"><label for="${id}">${label}</label><select id="${id}" data-target-team="${i}"><option value="">${tr('おまかせ','Auto')}</option>${options}</select></div>
+      <div class="field"><label for="hit-roll-${i}">${roundLabel}</label><input id="hit-roll-${i}" data-hit-team="${i}" type="number" min="1" max="${B.maxHitRoll}" step="1" inputmode="numeric" placeholder="${tr('指定なし','Any')}" value="${state.hitRolls[i]??''}" ${state.rollTargets[i]===null?'disabled':''}></div></div>`;
   });
   $('roll-targets').innerHTML=fields.join('');
 }
@@ -94,6 +96,7 @@ function buildJob(parties,other) {
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
     otherDps:other,dice:'random',allyDice:Array(state.players-1).fill('random'),
     rollTargets:parties.map((rows,i)=>rows.some(row=>row.attack>0 && row.hp>0)?state.rollTargets[i]:null),
+    hitRolls:state.hitRolls.slice(0,parties.length),
     flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:defaults.rollPeriod,specialFactor:state.specialFactor};
 }
 
@@ -125,6 +128,10 @@ function renderRecommendation() {
   let message='';
   if (currentJob.units.length && pending<4) {
     message=tr(`難易度を計算中（${pending}/4）`,`Simulating difficulties (${pending}/4)`);
+  } else if (timedReports.some(Boolean)) {
+    const best=timedReports.findLastIndex(r=>r?.reached>=30 && 100*r.wins/r.reached>=state.target);
+    message=best<0?tr('指定回の条件で目標勝率に届いた難易度は確認できませんでした（達成30試行以上が対象）。','No difficulty met your target with at least 30 runs reaching the specified rolls.')
+      :tr(`指定回に達成した場合、勝率${state.target}%に届く最高難易度は「${title(M.difficulties[best])}」です。`,`Highest difficulty meeting ${state.target}% when the specified rolls occur: ${title(M.difficulties[best])}.`);
   } else if (currentJob.rollTargets.some(m=>m!==null)) {
     const best=strategies.findLastIndex(plans=>plans && B.qualifying(plans,state.target/100).length>0);
     message=best<0
@@ -177,19 +184,41 @@ function conditionHtml(plan) {
     ${samples}${below}${opening}<p class="small">${tr('初回は開幕。各自10秒ごとに振り直し、目標以上が出たらその倍率を維持します。','Roll at the start and every 10 seconds. Each player holds their first roll at or above their target.')}</p>`;
 }
 
-function remainingHpTable(current,plan) {
-  const hpCell=(hp,maxHp)=>`<td>${fmt(hp)}<small>${chance(hp/maxHp)}</small></td>`;
+function timedHtml(result) {
+  const trials=currentJob.trials;
+  const targets=currentJob.rollTargets.map((m,i)=>{
+    const n=currentJob.hitRolls[i];
+    if (m===null || !n) return '';
+    return `<li><span>${teamName(i)}</span><strong>${tr(`${n}回目に${multiple(m)}以上`,`Roll ${n}: ${multiple(m)} or higher`)}</strong> <small>（${duration((n-1)*currentJob.rollPeriod)}）</small></li>`;
+  }).join('');
+  const heading=tr('指定した回に初めて引く場合','First hit on the specified roll');
+  if (result.impossible) return `<div class="roll-plan"><div><h3>${heading}</h3><ul class="team-targets">${targets}</ul>
+    <p>${tr('出目の確率は0%です。×1.0以上は必ず1回目に出ます。','Dice probability is 0%. Every opening roll is at least ×1.0.')}</p></div></div>`;
+  const percentFromLog=l=>l===-Infinity?'0%':l<Math.log(.0001)?tr('0.01%未満','&lt;0.01%'):chance(Math.exp(l));
+  const diceChance=percentFromLog(result.logChance);
+  const reachChance=percentFromLog(result.logChance+Math.log(result.reached/trials));
+  const rate=result.reached?chance(result.wins/result.reached):'—';
+  return `<div class="roll-plan"><div><h3>${heading}</h3><ul class="team-targets">${targets}</ul></div>
+    <div class="plan-rate"><span>${tr('戦闘中に達成した場合の勝率','Win chance if reached in battle')}</span><strong>${rate}</strong></div></div>
+    <p class="current-outcome">${tr('出目だけの確率','Dice sequence probability')} <strong>${diceChance}</strong> · ${tr('戦闘中の達成確率（推定）','Estimated chance to reach in battle')} <strong>${reachChance}</strong></p>
+    <p class="small">${tr(`この出目順を仮定した${fmt(trials)}戦のうち、指定回に達成 ${fmt(result.reached)}戦、うち勝利 ${fmt(result.wins)}戦。未達のまま勝利 ${fmt(result.winsWithoutHit)}戦。`,`Of ${fmt(trials)} fights simulated with this roll sequence, ${fmt(result.reached)} reached the specified rolls and ${fmt(result.wins)} of those won. Another ${fmt(result.winsWithoutHit)} won without reaching them.`)}
+    ${result.median===null?'':tr('達成して勝った戦闘の討伐中央値 ','Median clear time among wins after reaching the rolls: ')+duration(Math.round(result.median))}</p>
+    <p class="small">${tr('指定回までは目標未満の出目で攻撃し、達成後は引いた倍率を維持します。回数が空欄なら自然に抽選し、倍率もおまかせの人は10秒ごとに振り直します。','Before the specified roll, attacks use rolls below the target. The first qualifying multiplier is held. Parties without a roll number draw normally; Auto parties reroll every 10 seconds.')}</p>`;
+}
+
+function remainingHpTable(current,plan,timed) {
+  const hpCell=(hp,maxHp)=>`<td>${hp==null?'—':chance(hp/maxHp)}</td>`;
   const rows=currentJob.units.map((unit,i)=>{
     const slot=teamSlots(unit.team)[unit.slot];
     const name=label(rules.CATALOG_BY_ID[slot.catalogId]);
     const position=tr(`${teamName(unit.team)}・${unit.slot+1}枠目`,`${teamName(unit.team)} · Slot ${unit.slot+1}`);
     return `<tr><th scope="row"><small>${esc(position)}</small>${esc(name)}</th>
-      ${plan?hpCell(plan.meanRemainingHp[i],unit.hp):''}${hpCell(current.meanRemainingHp[i],unit.hp)}</tr>`;
+      ${timed?hpCell(timed.meanRemainingHp?.[i],unit.hp):plan?hpCell(plan.meanRemainingHp[i],unit.hp):''}${hpCell(current.meanRemainingHp[i],unit.hp)}</tr>`;
   }).join('');
   return `<table class="remaining-hp"><caption>${tr('戦闘終了時の平均残HP','Average HP at battle end')}</caption>
-    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th>${plan?`<th scope="col">${tr('目標出目を狙う','Pursue targets')}</th>`:''}
+    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th>${timed||plan?`<th scope="col">${timed?tr('指定回に達成','Reached on specified rolls'):tr('目標出目を狙う','Pursue targets')}</th>`:''}
     <th scope="col">${tr('10秒ごとに振り直す','Reroll every 10s')}</th></tr></thead><tbody>${rows}</tbody></table>
-    <p class="small">${tr('戦闘不能はHP 0として全試行を平均。%はそのキャラの最大HPに対する割合です。','Average across all runs, counting knockouts as zero. Percentages use each monster’s maximum HP.')}</p>`;
+    <p class="small">${tr('各キャラの最大HPを100%、戦闘不能を0%として平均します。','Average as a percentage of each monster’s maximum HP, with knockouts at 0%.')}${timed?tr('指定回の列は条件を達成した戦闘が対象です。',' The specified-roll column averages only fights that reached the condition.'):''}</p>`;
 }
 
 function renderForecast() {
@@ -203,7 +232,7 @@ function renderForecast() {
     return;
   }
   const current=rows.find(r=>r.current);
-  const plan=recommendedPlan(strategies[i]);
+  const timed=timedReports[i],plan=timed?null:recommendedPlan(strategies[i]);
   const median=r=>r.median==null?'—':duration(Math.round(r.median));
   const curve=rows.filter(r=>r.shared).map(r=>
     `<tr><th scope="row">${multiple(r.dice)}</th><td>${chance(r.rate)}</td><td>${median(r)}</td></tr>`
@@ -212,12 +241,12 @@ function renderForecast() {
   const caption=group?tr('全員が同じ倍率を開幕から維持した場合','All players hold the same multiplier from the start'):tr('自分がその倍率を開幕から維持した場合','You hold this multiplier from the start');
   const unknown=current.unknown+current.draw;
   const notes=plan && plan.rolls!==null?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
-  $('results').innerHTML=`${conditionHtml(plan)}
+  $('results').innerHTML=`${timed?timedHtml(timed):conditionHtml(plan)}
     <p class="current-outcome">${tr('10秒ごとに振り直す場合','Rerolling every 10 seconds')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
     <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目別の勝率と平均残HP','Details · win chance by roll and remaining HP')}</summary>
       <table><caption>${caption}</caption><thead><tr><th scope="col">${tr('出目倍率','Multiplier')}</th><th scope="col">${tr('勝率','Wins')}</th><th scope="col">${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
       <p class="small">${notes}</p>${unknown?`<p class="small">${tr('10秒ごとの振り直しで未判定（相打ち含む）','Unresolved with rerolls every 10 seconds, including ties')} ${unknown}/${currentJob.trials}</p>`:''}
-      ${remainingHpTable(current,plan)}${data}</details>`;
+      ${remainingHpTable(current,plan,timed)}${data}</details>`;
 }
 
 function cancelWork() {
@@ -229,7 +258,7 @@ function cancelWork() {
 function startForecast(job,key) {
   const accept=part=>{
     if (key!==jobKey || !part) return;
-    reports[part.difficulty]=part.scenarios;strategies[part.difficulty]=part.strategies;
+    reports[part.difficulty]=part.scenarios;strategies[part.difficulty]=part.strategies;timedReports[part.difficulty]=part.timed;
     renderRecommendation();
     if (part.difficulty===activeDifficulty) renderForecast();
     if (reports.every(Boolean)) cancelWork();
@@ -251,7 +280,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.7.3';
+    let url='../assets/js/boss-battle.js?v=19.7.4';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -291,7 +320,7 @@ function update() {
   const job=buildJob(parties,other);
   const key=JSON.stringify(job);
   if (jobKey!==key) {
-    cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);strategies=Array(4).fill(null);
+    cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);strategies=Array(4).fill(null);timedReports=Array(4).fill(null);
     if (job.units.length) timer=setTimeout(()=>startForecast(job,key),100);
   }
   renderRecommendation();renderForecast();save();
@@ -303,7 +332,7 @@ function update() {
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
     rules=createMoncolleCharacters(data);state={settingsVersion:3,chars:Array.from({length:3},blank),players:1,other:0,overrides:{},
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),
-      target:defaults.target,rollTargets:Array(4).fill(null),trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
+      target:defaults.target,rollTargets:Array(4).fill(null),hitRolls:Array(4).fill(null),trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
       stepDown:defaults.stepDown,specialFactor:defaults.specialFactor,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
@@ -314,6 +343,7 @@ function update() {
         state.other=positive(old.other);
         if (Array.isArray(old.rollTargets)) {
           state.rollTargets=state.rollTargets.map((_,i)=>B.multipliers.includes(old.rollTargets[i])?old.rollTargets[i]:null);
+          state.hitRolls=state.rollTargets.map((m,i)=>m!==null && B.validHitRoll(old.hitRolls?.[i])?old.hitRolls[i]:null);
         }
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
@@ -389,10 +419,23 @@ function update() {
       update();
     },{passive:false});
     $('roll-targets').addEventListener('change',ev=>{
+      const input=ev.target.closest('[data-hit-team]');
+      if (input) {
+        const i=Number(input.dataset.hitTeam);
+        if (!input.validity.valid) {
+          input.reportValidity();input.value=state.hitRolls[i]??'';return;
+        }
+        state.hitRolls[i]=B.validHitRoll(input.valueAsNumber)?input.valueAsNumber:null;
+        update();return;
+      }
       const select=ev.target.closest('[data-target-team]');
       if (!select) return;
       const value=Number(select.value);
-      state.rollTargets[Number(select.dataset.targetTeam)]=B.multipliers.includes(value)?value:null;
+      const i=Number(select.dataset.targetTeam);
+      state.rollTargets[i]=B.multipliers.includes(value)?value:null;
+      const round=$('hit-roll-'+i);
+      round.disabled=state.rollTargets[i]===null;
+      if (round.disabled) {state.hitRolls[i]=null;round.value='';}
       update();
     });
     $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRollTargets();renderRows();renderHp();update();});

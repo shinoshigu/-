@@ -203,3 +203,41 @@ test('指定した目標倍率を維持し、おまかせの参加者だけ候�
   assert.deepEqual(exact.strategies,[mixed.strategies.find(s=>s.targets[2]===1.4)]);
   assert.deepEqual(run([null,null,null,3]),automatic);
 });
+
+test('指定回の前後は条件付きの216通りから抽選し、到達後は引いた倍率を維持する',()=>{
+  const faces=Array.from({length:216},(_,i)=>B.diceValue(i%6+1,Math.floor(i/6)%6+1,Math.floor(i/36)+1));
+  const low=faces.filter(m=>m<2.2), high=faces.filter(m=>m>=2.2);
+  for(let i=0;i<216;i++) {
+    const q=(i+.5)/216, highIndex=Math.floor(q*high.length);
+    const values=[q,1-q,q];
+    const result=fight([unit(1e5,1)],1e6,1,{dice:{threshold:2.2,hitRoll:3},allyDice:[]},()=>values.shift(),32);
+    assert.equal(values.length,0);
+    assert.equal(result.firstHit,3);
+    const expected=4*low[Math.floor(q*low.length)]+5*low[Math.floor((1-q)*low.length)]+7*high[highIndex];
+    assert.ok(Math.abs(result.damage-expected)<1e-8);
+  }
+});
+
+test('各人がちょうど指定回に初達成する確率と、達成前の討伐・戦闘不能を区別する',()=>{
+  const job={...input([unit(500,1),unit(500,1,'none',1)]),allyDice:['random'],dice:'random',
+    rollTargets:[2.2,3],hitRolls:[3,2],bosses:[{hp:150,damage:0},{hp:1,damage:0},{hp:50000,damage:1000}]};
+  const [late,early,dead]=Array.from(B.forecast(job)).filter(Boolean).map(r=>r.timed);
+  const expected=(156/216)**2*(60/216)*(210/216)*(6/216);
+  assert.ok(Math.abs(Math.exp(late.logChance)-expected)<1e-15);
+  assert.deepEqual([late.reached,late.wins,late.meanRemainingHp],[100,100,[500,500]]);
+  assert.ok(late.median>20);
+  assert.deepEqual([early.reached,early.winsWithoutHit,early.median,early.meanRemainingHp],[0,100,null,null]);
+  assert.deepEqual([dead.reached,dead.winsWithoutHit],[0,0]);
+  const fallen={...job,units:[unit(1,1),unit(1e5,1,'none',1)],bosses:[{hp:200,damage:1}]};
+  assert.equal(Array.from(B.forecast(fallen)).filter(Boolean)[0].timed.reached,0);
+});
+
+test('1倍の初回、実現不能な指定、回数未指定と空編成',()=>{
+  const job={...input([unit(100,5)]),dice:'random',allyDice:['random'],bosses:[{hp:10,damage:100}],rollTargets:[1,3]};
+  const run=hitRolls=>Array.from(B.forecast({...job,hitRolls})).filter(Boolean)[0];
+  const opening=run([1,2]).timed;
+  assert.deepEqual([opening.logChance,opening.reached,opening.wins],[0,100,100]);
+  assert.deepEqual(run([2,null]).timed,{impossible:true});
+  assert.deepEqual(run([null,1]),run([]));
+  assert.deepEqual(run([-1,2]),run([]));
+});

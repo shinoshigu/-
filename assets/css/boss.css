@@ -41,6 +41,8 @@ details>summary { cursor:pointer; }
 #recommend:empty { display:none; }
 .forecast-goals { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr)); align-items:end; gap:10px 14px; }
 .forecast-goals .field { min-width:0; }
+.roll-fields { display:grid; gap:6px; min-width:0; }
+.forecast-goals { align-items:start; }
 #roll-targets { display:contents; }
 .goal-help { font-size:.85rem; color:#47637c; margin:8px 0; }
 @media(max-width:520px) {
