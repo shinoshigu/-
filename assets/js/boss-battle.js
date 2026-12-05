@@ -115,7 +115,7 @@ function createBossBattle() {
     const requiredHits=firstHits.filter((_,i)=>typeof settings[i]==='object');
     const firstHit=requiredHits.length && requiredHits.every(n=>n!==null) ? Math.max(...requiredHits) : null;
     return {outcome,time,survivors:remaining,damage:boss.hp-Math.max(0,bossHp),
-      taken,dodges,firstHit,life:down.map(t=>t??time)};
+      taken,dodges,firstHit,remainingHp:hp,life:down.map(t=>t??time)};
   }
   function targetPlans(job) {
     const power=Array(job.allyDice.length+1).fill(0);
@@ -149,7 +149,7 @@ function createBossBattle() {
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
       for (const {dice,shared=false,current,battle} of options) {
-        const times=[],life=job.units.map(()=>0);
+        const times=[],life=job.units.map(()=>0),hpTotals=job.units.map(()=>0);
         let unknown=0,draw=0,loss=0,lossDamage=0,lossTime=0,survivors=0,taken=0,dodges=0;
         for (let trial=0;trial<job.trials;trial++) {
           // Reuse the same stream across fixed multipliers to compare the same fights.
@@ -160,7 +160,10 @@ function createBossBattle() {
           else if (r.outcome==='draw') draw++;
           else unknown++;
           survivors+=r.survivors; taken+=r.taken; dodges+=r.dodges;
-          for (let i=0;i<life.length;i++) life[i]+=r.life[i];
+          for (let i=0;i<life.length;i++) {
+            life[i]+=r.life[i];
+            hpTotals[i]+=r.remainingHp[i];
+          }
           if ((trial+1)%32===0) yield null;
         }
         times.sort((a,b)=>a-b);
@@ -172,17 +175,19 @@ function createBossBattle() {
         scenarios.push({dice,shared,current,wins:times.length,rate:times.length/job.trials,unknown,draw,loss,
           mean:times.length?times.reduce((a,b)=>a+b,0)/times.length:null,median:quantile(.5),
           p10:quantile(.1),p90:quantile(.9),lossDamage:loss?lossDamage/loss:null,lossTime:loss?lossTime/loss:null,
-          survivors:survivors/job.trials,taken:taken/job.trials,dodges:dodges/job.trials,life:life.map(s=>s/job.trials)});
+          survivors:survivors/job.trials,taken:taken/job.trials,dodges:dodges/job.trials,life:life.map(s=>s/job.trials),
+          meanRemainingHp:hpTotals.map(h=>h/job.trials)});
       }
       const strategies=[];
       for (const targets of plans) {
         const dice=targets.map(threshold=>threshold===null?1:{threshold});
         const battle={...job,allyDice:dice.slice(1)};
-        const reached=[],won=[],unresolved=[];
+        const reached=[],won=[],unresolved=[],hpTotals=job.units.map(()=>0);
         let wins=0,unknown=0;
         for (let trial=0;trial<job.trials;trial++) {
           const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
           const r=simulate(battle,boss,dice[0],random(seed));
+          for (let i=0;i<hpTotals.length;i++) hpTotals[i]+=r.remainingHp[i];
           const win=r.outcome==='win', uncertain=r.outcome==='unknown'||r.outcome==='draw';
           if (win) wins++;
           if (uncertain) unknown++;
@@ -201,7 +206,7 @@ function createBossBattle() {
           count+=reached[n];success+=won[n]||0;pending+=unresolved[n]||0;
           deadlines.push({rolls:n,count,wins:success,unknown:pending,rate:success/count,reach:count/job.trials});
         }
-        strategies.push({targets,wins,unknown,rate:wins/job.trials,deadlines});
+        strategies.push({targets,wins,unknown,rate:wins/job.trials,deadlines,meanRemainingHp:hpTotals.map(h=>h/job.trials)});
       }
       yield {difficulty:d,scenarios,strategies};
     }
@@ -210,7 +215,7 @@ function createBossBattle() {
   function qualifying(strategies,target,minSamples=30) {
     return strategies.map(s=>{
       const deadline=s.deadlines.filter(x=>x.count>=minSamples&&x.rate>=target).at(-1);
-      return deadline?{...deadline,targets:s.targets,strategyRate:s.rate}:null;
+      return deadline?{...deadline,targets:s.targets,strategyRate:s.rate,meanRemainingHp:s.meanRemainingHp}:null;
     }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls);
   }
   return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying};

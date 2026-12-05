@@ -147,14 +147,14 @@ function recommendedPlan(plans) {
     for (const d of policy.deadlines) {
       if (d.count<30) continue;
       if (!best || d.rate>best.rate || (d.rate===best.rate && d.reach>best.reach)) {
-        best={...d,targets:policy.targets,strategyRate:policy.rate};
+        best={...d,targets:policy.targets,strategyRate:policy.rate,meanRemainingHp:policy.meanRemainingHp};
       }
     }
   }
   if (!best && currentJob.rollTargets.some(m=>m!==null) && plans.length) {
     // Still report the unconditional result for a rare target, without claiming a deadline.
     const policy=plans.reduce((a,b)=>(b.deadlines.at(-1)?.count??0)>(a.deadlines.at(-1)?.count??0)?b:a);
-    return {targets:policy.targets,strategyRate:policy.rate,rolls:null,count:policy.deadlines.at(-1)?.count??0};
+    return {targets:policy.targets,strategyRate:policy.rate,meanRemainingHp:policy.meanRemainingHp,rolls:null,count:policy.deadlines.at(-1)?.count??0};
   }
   return best;
 }
@@ -175,6 +175,21 @@ function conditionHtml(plan) {
   return `<div class="roll-plan"><div><h3>${deadline} ${timing}</h3><ul class="team-targets">${rows}</ul></div>
     <div class="plan-rate"><span>${tr('条件達成時の勝率','Win chance if met')}</span><strong>${hasDeadline?chance(plan.rate):'—'}</strong></div></div>
     ${samples}${below}${opening}<p class="small">${tr('初回は開幕。各自10秒ごとに振り直し、目標以上が出たらその倍率を維持します。','Roll at the start and every 10 seconds. Each player holds their first roll at or above their target.')}</p>`;
+}
+
+function remainingHpTable(current,plan) {
+  const hpCell=(hp,maxHp)=>`<td>${fmt(hp)}<small>${chance(hp/maxHp)}</small></td>`;
+  const rows=currentJob.units.map((unit,i)=>{
+    const slot=teamSlots(unit.team)[unit.slot];
+    const name=label(rules.CATALOG_BY_ID[slot.catalogId]);
+    const position=tr(`${teamName(unit.team)}・${unit.slot+1}枠目`,`${teamName(unit.team)} · Slot ${unit.slot+1}`);
+    return `<tr><th scope="row"><small>${esc(position)}</small>${esc(name)}</th>
+      ${plan?hpCell(plan.meanRemainingHp[i],unit.hp):''}${hpCell(current.meanRemainingHp[i],unit.hp)}</tr>`;
+  }).join('');
+  return `<table class="remaining-hp"><caption>${tr('戦闘終了時の平均残HP','Average HP at battle end')}</caption>
+    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th>${plan?`<th scope="col">${tr('目標出目を狙う','Pursue targets')}</th>`:''}
+    <th scope="col">${tr('10秒ごとに振り直す','Reroll every 10s')}</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="small">${tr('戦闘不能はHP 0として全試行を平均。%はそのキャラの最大HPに対する割合です。','Average across all runs, counting knockouts as zero. Percentages use each monster’s maximum HP.')}</p>`;
 }
 
 function renderForecast() {
@@ -199,10 +214,10 @@ function renderForecast() {
   const notes=plan && plan.rolls!==null?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
   $('results').innerHTML=`${conditionHtml(plan)}
     <p class="current-outcome">${tr('10秒ごとに振り直す場合','Rerolling every 10 seconds')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
-    <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目ごとの勝率','Details · win chance by roll')}</summary>
+    <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目別の勝率と平均残HP','Details · win chance by roll and remaining HP')}</summary>
       <table><caption>${caption}</caption><thead><tr><th scope="col">${tr('出目倍率','Multiplier')}</th><th scope="col">${tr('勝率','Wins')}</th><th scope="col">${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
       <p class="small">${notes}</p>${unknown?`<p class="small">${tr('10秒ごとの振り直しで未判定（相打ち含む）','Unresolved with rerolls every 10 seconds, including ties')} ${unknown}/${currentJob.trials}</p>`:''}
-      ${data}</details>`;
+      ${remainingHpTable(current,plan)}${data}</details>`;
 }
 
 function cancelWork() {
@@ -236,7 +251,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.7.2';
+    let url='../assets/js/boss-battle.js?v=19.7.3';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;

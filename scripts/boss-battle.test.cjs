@@ -107,6 +107,29 @@ test('未入力の味方の簡易DPSが残る場合・時間上限は未判定',
   assert.equal(fight([unit()],1e5,100,{},()=>.8,4).outcome,'unknown');
 });
 
+test('終了時HPは各枠の被弾・戦闘不能・回復・回避を反映する',()=>{
+  const units=[unit(1000,1,'heal'),unit(40),unit(800,1,'none',0,1)];
+  const result=fight(units,1e6,50,{},()=>.5,30);
+  assert.deepEqual(result.remainingHp,[750,0,800]);
+  assert.deepEqual(units.map(u=>u.hp),[1000,40,800]);
+  const draw=fight([unit(100,10)],30,100);
+  assert.equal(draw.outcome,'draw');
+  assert.deepEqual(draw.remainingHp,[0]);
+});
+
+test('残HPの平均は敗北・目標未到達を含む全試行を分母にする',()=>{
+  const job={...input([unit(100,10,'none',0,.5)]),dice:'random',allyDice:[],
+    bosses:[{hp:32,damage:100}],rollTargets:[2.2],trials:500};
+  const report=Array.from(B.forecast(job)).filter(Boolean)[0];
+  const policy=report.strategies[0];
+  for (const scenario of [report.scenarios.find(s=>s.current),report.scenarios.find(s=>s.shared&&s.dice===1),policy]) {
+    assert.ok(scenario.wins>0 && scenario.wins<job.trials);
+    assert.deepEqual(scenario.meanRemainingHp,[100*scenario.wins/job.trials]);
+  }
+  assert.ok(policy.deadlines.at(-1).count<job.trials);
+  assert.deepEqual(B.qualifying([policy],0)[0].meanRemainingHp,policy.meanRemainingHp);
+});
+
 test('シードによる再現・倍率の単調性・勝利0回の所要時間',()=>{
   const job={...input([unit(180,9,'boss',0,.2)]),bosses:[{hp:180,damage:85},{hp:1e8,damage:10000}]};
   const forecast=()=>Array.from(B.forecast(job)).filter(Boolean);
