@@ -127,6 +127,12 @@ function createBossBattle() {
     return {outcome,time,survivors:remaining,damage:boss.hp-Math.max(0,bossHp),
       taken,dodges,firstHit,firstHits,remainingHp:hp,life:down.map(t=>t??time)};
   }
+  function medianWinTime(times) {
+    if (!times.length) return null;
+    times.sort((a,b)=>a-b);
+    const mid=Math.floor(times.length/2);
+    return times.length%2?times[mid]:(times[mid-1]+times[mid])/2;
+  }
   function* timedForecast(job,boss,trialRng) {
     const settings=[job.dice,...job.allyDice].map((_,i)=>{
       const threshold=job.rollTargets?.[i];
@@ -154,9 +160,7 @@ function createBossBattle() {
       } else if (r.outcome==='win') winsWithoutHit++;
       if ((trial+1)%32===0) yield null;
     }
-    times.sort((a,b)=>a-b);
-    const n=times.length;
-    return {logChance,reached,wins:n,winsWithoutHit,median:n?(times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/2:null,
+    return {logChance,reached,wins:times.length,winsWithoutHit,median:medianWinTime(times),
       meanRemainingHp:reached?hpTotals.map(v=>v/reached):null};
   }
   function targetPlans(job) {
@@ -185,8 +189,10 @@ function createBossBattle() {
       dice,shared:true,current:job.dice===dice && job.allyDice.every(x=>x===dice),
       battle:{...job,allyDice:job.allyDice.map(()=>dice)}
     }));
-    options.push({dice:'hold',current:job.dice==='hold',battle:job});
-    if (!options.some(o=>o.current)) options.push({dice:job.dice,current:true,battle:job});
+    if (job.dice!==undefined) {
+      options.push({dice:'hold',current:job.dice==='hold',battle:job});
+      if (!options.some(o=>o.current)) options.push({dice:job.dice,current:true,battle:job});
+    }
     const plans=targetPlans(job);
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
@@ -226,12 +232,13 @@ function createBossBattle() {
         const dice=targets.map(threshold=>threshold===null?1:{threshold});
         const battle={...job,allyDice:dice.slice(1)};
         const reached=[],won=[],unresolved=[],hpTotals=job.units.map(()=>0);
-        let wins=0,unknown=0;
+        const winTimes=[];
+        let unknown=0;
         for (let trial=0;trial<job.trials;trial++) {
           const r=simulate(battle,boss,dice[0],trialRng(trial));
           for (let i=0;i<hpTotals.length;i++) hpTotals[i]+=r.remainingHp[i];
           const win=r.outcome==='win', uncertain=r.outcome==='unknown'||r.outcome==='draw';
-          if (win) wins++;
+          if (win) winTimes.push(r.time);
           if (uncertain) unknown++;
           if (r.firstHit!==null) {
             const n=r.firstHit;
@@ -248,7 +255,7 @@ function createBossBattle() {
           count+=reached[n];success+=won[n]||0;pending+=unresolved[n]||0;
           deadlines.push({rolls:n,count,wins:success,unknown:pending,rate:success/count,reach:count/job.trials});
         }
-        strategies.push({targets,wins,unknown,rate:wins/job.trials,deadlines,meanRemainingHp:hpTotals.map(h=>h/job.trials)});
+        strategies.push({targets,wins:winTimes.length,unknown,rate:winTimes.length/job.trials,median:medianWinTime(winTimes),deadlines,meanRemainingHp:hpTotals.map(h=>h/job.trials)});
       }
       yield {difficulty:d,scenarios,strategies,timed};
     }
@@ -257,7 +264,7 @@ function createBossBattle() {
   function qualifying(strategies,target,minSamples=30) {
     return strategies.map(s=>{
       const deadline=s.deadlines.filter(x=>x.count>=minSamples&&x.rate>=target).at(-1);
-      return deadline?{...deadline,targets:s.targets,strategyRate:s.rate,meanRemainingHp:s.meanRemainingHp}:null;
+      return deadline?{...deadline,targets:s.targets,strategyRate:s.rate,strategyMedian:s.median,meanRemainingHp:s.meanRemainingHp}:null;
     }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls);
   }
   return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying,maxHitRoll,validHitRoll};

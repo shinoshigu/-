@@ -76,7 +76,7 @@ function renderRollTargets() {
     const options=B.multipliers.map(m=>`<option value="${m}" ${m===state.rollTargets[i]?'selected':''}>${multiple(m)}${tr('以上',' or higher')}</option>`).join('');
     const roundLabel=tr(teamName(i)+'の初めて出る回',teamName(i)+' · first qualifying roll');
     return `<div class="roll-fields"><div class="field"><label for="${id}">${label}</label><select id="${id}" data-target-team="${i}"><option value="">${tr('おまかせ','Auto')}</option>${options}</select></div>
-      <div class="field"><label for="hit-roll-${i}">${roundLabel}</label><input id="hit-roll-${i}" data-hit-team="${i}" type="number" min="1" max="${B.maxHitRoll}" step="1" inputmode="numeric" placeholder="${tr('指定なし','Any')}" value="${state.hitRolls[i]??''}" ${state.rollTargets[i]===null?'disabled':''}></div></div>`;
+      <div class="field"><label for="hit-roll-${i}">${roundLabel}</label><input id="hit-roll-${i}" data-hit-team="${i}" type="number" min="0" max="${B.maxHitRoll}" step="1" inputmode="numeric" placeholder="${tr('指定なし','Any')}" value="${state.hitRolls[i]??''}" ${state.rollTargets[i]===null?'disabled':''}></div></div>`;
   });
   $('roll-targets').innerHTML=fields.join('');
 }
@@ -94,7 +94,7 @@ function buildJob(parties,other) {
     traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
-    otherDps:other,dice:'random',allyDice:Array(state.players-1).fill('random'),
+    otherDps:other,allyDice:Array(state.players-1).fill('random'),
     rollTargets:parties.map((rows,i)=>rows.some(row=>row.attack>0 && row.hp>0)?state.rollTargets[i]:null),
     hitRolls:state.hitRolls.slice(0,parties.length),
     flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:defaults.rollPeriod,specialFactor:state.specialFactor};
@@ -122,8 +122,6 @@ function syncDifficultyTabs() {
 }
 
 function renderRecommendation() {
-  const selected=reports.map(rows=>rows?.find(r=>r.current));
-  const index=selected.reduce((best,r,i)=>r && r.rate*100>=state.target ? i : best,-1);
   const pending=reports.filter(Boolean).length;
   let message='';
   if (currentJob.units.length && pending<4) {
@@ -132,15 +130,11 @@ function renderRecommendation() {
     const best=timedReports.findLastIndex(r=>r?.reached>=30 && 100*r.wins/r.reached>=state.target);
     message=best<0?tr('指定回の条件で目標勝率に届いた難易度は確認できませんでした（達成30試行以上が対象）。','No difficulty met your target with at least 30 runs reaching the specified rolls.')
       :tr(`指定回に達成した場合、勝率${state.target}%に届く最高難易度は「${title(M.difficulties[best])}」です。`,`Highest difficulty meeting ${state.target}% when the specified rolls occur: ${title(M.difficulties[best])}.`);
-  } else if (currentJob.rollTargets.some(m=>m!==null)) {
+  } else if (currentJob.units.length) {
     const best=strategies.findLastIndex(plans=>plans && B.qualifying(plans,state.target/100).length>0);
     message=best<0
-      ? tr(`指定した出目条件で目標勝率${state.target}%に届く期限は確認できませんでした。`,`No supported deadline reached ${state.target}% with these roll targets.`)
-      : tr(`指定した出目条件の達成時に勝率${state.target}%に届く最高難易度は「${title(M.difficulties[best])}」です。`,`Highest difficulty reaching ${state.target}% when the roll conditions are met: ${title(M.difficulties[best])}.`);
-  } else if (index>=0) {
-    message=tr(`10秒ごとの振り直しで勝率${state.target}%に届く最高難易度は「${title(M.difficulties[index])}」です。`,`Highest difficulty reaching ${state.target}% with rerolls every 10 seconds: ${title(M.difficulties[index])}.`);
-  } else if (currentJob.units.length) {
-    message=tr(`10秒ごとの振り直しで勝率${state.target}%に届いた難易度はありません。`,`No difficulty reached ${state.target}% with rerolls every 10 seconds.`);
+      ? tr(`目標出目の達成時に勝率${state.target}%に届く期限は確認できませんでした。`,`No supported deadline reached ${state.target}% with the roll targets.`)
+      : tr(`目標出目の達成時に勝率${state.target}%に届く最高難易度は「${title(M.difficulties[best])}」です。`,`Highest difficulty reaching ${state.target}% when the roll conditions are met: ${title(M.difficulties[best])}.`);
   }
   $('recommend').textContent=message;
 }
@@ -154,14 +148,14 @@ function recommendedPlan(plans) {
     for (const d of policy.deadlines) {
       if (d.count<30) continue;
       if (!best || d.rate>best.rate || (d.rate===best.rate && d.reach>best.reach)) {
-        best={...d,targets:policy.targets,strategyRate:policy.rate,meanRemainingHp:policy.meanRemainingHp};
+        best={...d,targets:policy.targets,strategyRate:policy.rate,strategyMedian:policy.median,meanRemainingHp:policy.meanRemainingHp};
       }
     }
   }
   if (!best && currentJob.rollTargets.some(m=>m!==null) && plans.length) {
     // Still report the unconditional result for a rare target, without claiming a deadline.
     const policy=plans.reduce((a,b)=>(b.deadlines.at(-1)?.count??0)>(a.deadlines.at(-1)?.count??0)?b:a);
-    return {targets:policy.targets,strategyRate:policy.rate,meanRemainingHp:policy.meanRemainingHp,rolls:null,count:policy.deadlines.at(-1)?.count??0};
+    return {targets:policy.targets,strategyRate:policy.rate,strategyMedian:policy.median,meanRemainingHp:policy.meanRemainingHp,rolls:null,count:policy.deadlines.at(-1)?.count??0};
   }
   return best;
 }
@@ -176,8 +170,8 @@ function conditionHtml(plan) {
     return `<li><span>${teamName(i)}</span><strong>${value}</strong></li>`;
   }).join('');
   const below=hasDeadline && plan.rate*100<state.target ? `<p class="small">${tr(`目標${state.target}%未達。試した条件で最も高い推定勝率です。`,`Below the ${state.target}% target. Highest estimated rate among tested conditions.`)}</p>`:'';
-  const opening=currentJob.rollTargets.some(m=>m!==null)
-    ? `<p class="target-policy-rate">${tr('この出目を狙った場合の開幕からの勝率','Overall win chance pursuing these targets')} <strong>${chance(plan.strategyRate)}</strong></p>`:'';
+  const clear=plan.strategyMedian==null?'—':duration(Math.round(plan.strategyMedian));
+  const opening=`<p class="target-policy-rate">${tr('この出目を狙った場合の開幕からの勝率','Overall win chance pursuing these targets')} <strong>${chance(plan.strategyRate)}</strong> · ${tr('勝利時の討伐中央値','Median clear time among wins')} <strong>${clear}</strong></p>`;
   const samples=hasDeadline?'':`<p class="small">${tr(`条件達成は${plan.count}件です。期限と条件付き勝率の表示には30件必要です。`,`The conditions were met in ${plan.count} trials. A deadline and conditional win chance require 30.`)}</p>`;
   return `<div class="roll-plan"><div><h3>${deadline} ${timing}</h3><ul class="team-targets">${rows}</ul></div>
     <div class="plan-rate"><span>${tr('条件達成時の勝率','Win chance if met')}</span><strong>${hasDeadline?chance(plan.rate):'—'}</strong></div></div>
@@ -206,18 +200,17 @@ function timedHtml(result) {
     <p class="small">${tr('指定回までは目標未満の出目で攻撃し、達成後は引いた倍率を維持します。回数が空欄なら自然に抽選し、倍率もおまかせの人は10秒ごとに振り直します。','Before the specified roll, attacks use rolls below the target. The first qualifying multiplier is held. Parties without a roll number draw normally; Auto parties reroll every 10 seconds.')}</p>`;
 }
 
-function remainingHpTable(current,plan,timed) {
-  const hpCell=(hp,maxHp)=>`<td>${hp==null?'—':chance(hp/maxHp)}</td>`;
+function remainingHpTable(plan,timed) {
+  const meanHp=(timed??plan)?.meanRemainingHp;
   const rows=currentJob.units.map((unit,i)=>{
     const slot=teamSlots(unit.team)[unit.slot];
     const name=label(rules.CATALOG_BY_ID[slot.catalogId]);
     const position=tr(`${teamName(unit.team)}・${unit.slot+1}枠目`,`${teamName(unit.team)} · Slot ${unit.slot+1}`);
     return `<tr><th scope="row"><small>${esc(position)}</small>${esc(name)}</th>
-      ${timed?hpCell(timed.meanRemainingHp?.[i],unit.hp):plan?hpCell(plan.meanRemainingHp[i],unit.hp):''}${hpCell(current.meanRemainingHp[i],unit.hp)}</tr>`;
+      <td>${meanHp?chance(meanHp[i]/unit.hp):'—'}</td></tr>`;
   }).join('');
   return `<table class="remaining-hp"><caption>${tr('戦闘終了時の平均残HP','Average HP at battle end')}</caption>
-    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th>${timed||plan?`<th scope="col">${timed?tr('指定回に達成','Reached on specified rolls'):tr('目標出目を狙う','Pursue targets')}</th>`:''}
-    <th scope="col">${tr('10秒ごとに振り直す','Reroll every 10s')}</th></tr></thead><tbody>${rows}</tbody></table>
+    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th><th scope="col">${timed?tr('指定回に達成','Reached on specified rolls'):tr('目標出目を狙う','Pursue targets')}</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="small">${tr('各キャラの最大HPを100%、戦闘不能を0%として平均します。','Average as a percentage of each monster’s maximum HP, with knockouts at 0%.')}${timed?tr('指定回の列は条件を達成した戦闘が対象です。',' The specified-roll column averages only fights that reached the condition.'):''}</p>`;
 }
 
@@ -231,7 +224,6 @@ function renderForecast() {
     $('results').innerHTML=`<p class="result-empty">${message}</p>${data}`;
     return;
   }
-  const current=rows.find(r=>r.current);
   const timed=timedReports[i],plan=timed?null:recommendedPlan(strategies[i]);
   const median=r=>r.median==null?'—':duration(Math.round(r.median));
   const curve=rows.filter(r=>r.shared).map(r=>
@@ -239,14 +231,13 @@ function renderForecast() {
   ).join('');
   const group=state.players>1;
   const caption=group?tr('全員が同じ倍率を開幕から維持した場合','All players hold the same multiplier from the start'):tr('自分がその倍率を開幕から維持した場合','You hold this multiplier from the start');
-  const unknown=current.unknown+current.draw;
   const notes=plan && plan.rolls!==null?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
   $('results').innerHTML=`${timed?timedHtml(timed):conditionHtml(plan)}
-    <p class="current-outcome">${tr('10秒ごとに振り直す場合','Rerolling every 10 seconds')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
-    <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目別の勝率と平均残HP','Details · win chance by roll and remaining HP')}</summary>
+    <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 平均残HPと出目別の勝率','Details · remaining HP and win chance by roll')}</summary>
+      ${remainingHpTable(plan,timed)}
+      ${notes?`<p class="small">${notes}</p>`:''}
       <table><caption>${caption}</caption><thead><tr><th scope="col">${tr('出目倍率','Multiplier')}</th><th scope="col">${tr('勝率','Wins')}</th><th scope="col">${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
-      <p class="small">${notes}</p>${unknown?`<p class="small">${tr('10秒ごとの振り直しで未判定（相打ち含む）','Unresolved with rerolls every 10 seconds, including ties')} ${unknown}/${currentJob.trials}</p>`:''}
-      ${remainingHpTable(current,plan,timed)}${data}</details>`;
+      ${data}</details>`;
 }
 
 function cancelWork() {
@@ -280,7 +271,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.7.4';
+    let url='../assets/js/boss-battle.js?v=19.7.5';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -426,6 +417,7 @@ function update() {
           input.reportValidity();input.value=state.hitRolls[i]??'';return;
         }
         state.hitRolls[i]=B.validHitRoll(input.valueAsNumber)?input.valueAsNumber:null;
+        input.value=state.hitRolls[i]??'';
         update();return;
       }
       const select=ev.target.closest('[data-target-team]');

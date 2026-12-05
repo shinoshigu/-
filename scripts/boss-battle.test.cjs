@@ -241,3 +241,21 @@ test('1倍の初回、実現不能な指定、回数未指定と空編成',()=>{
   assert.deepEqual(run([null,1]),run([]));
   assert.deepEqual(run([-1,2]),run([]));
 });
+
+test('目標出目の予測では固定6倍率を比較し、討伐中央値はその方針で勝った試行から集計する',()=>{
+  const job={...input([unit(100,10,'none',0,.5)]),allyDice:[],rollTargets:[2.2],bosses:[{hp:65,damage:100}]};
+  delete job.dice;
+  const report=Array.from(B.forecast(job)).find(Boolean);
+  assert.deepEqual(report.scenarios.map(r=>r.dice),B.multipliers);
+  const times=[];
+  for (let i=0;i<job.trials;i++) {
+    const seed=(job.seed+Math.imul(i+1,0x9e3779b1)+Math.imul(1,0x85ebca6b))>>>0;
+    const r=B.simulate(job,job.bosses[0],{threshold:2.2},B.random(seed));
+    if (r.outcome==='win') times.push(r.time);
+  }
+  assert.ok(times.length>0 && times.length<job.trials);
+  times.sort((a,b)=>a-b);
+  const median=(times[Math.floor((times.length-1)/2)]+times[Math.floor(times.length/2)])/2;
+  assert.equal(report.strategies[0].median,median);
+  assert.equal(B.qualifying(report.strategies,0,1)[0].strategyMedian,median);
+});
