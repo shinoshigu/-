@@ -167,3 +167,16 @@ test('マルチの固定出目は全員同倍率、現在の設定は各人の�
     assert.equal(plan.targets.length,4);
   }
 });
+
+test('指定した目標倍率を維持し、おまかせの参加者だけ候補を比較する',()=>{
+  const job={...input([unit(200,12,'none',0),unit(180,3,'none',1),unit(250,8,'none',2)]),
+    allyDice:['random','random','random'],dice:'random',bosses:[{hp:1000,damage:20}],trials:100};
+  const run=rollTargets=>Array.from(B.forecast({...job,rollTargets})).filter(Boolean)[0];
+  const automatic=run([null,null,null,null]);
+  const mixed=run([1,3,null,2.2]);
+  assert.deepEqual(mixed.scenarios,automatic.scenarios);
+  assert.deepEqual(mixed.strategies.map(s=>s.targets),B.multipliers.map(m=>[1,3,m,null]));
+  const exact=run([1,3,1.4,2.2]);
+  assert.deepEqual(exact.strategies,[mixed.strategies.find(s=>s.targets[2]===1.4)]);
+  assert.deepEqual(run([null,null,null,3]),automatic);
+});

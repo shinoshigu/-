@@ -122,13 +122,16 @@ function createBossBattle() {
     for (const unit of job.units) power[unit.team]+=unit.attack;
     const teams=power.map((_,i)=>i).filter(i=>power[i]>0).sort((a,b)=>power[b]-power[a]);
     if (!teams.length) return [];
+    const specified=power.map((p,i)=>p>0 && multipliers.includes(job.rollTargets?.[i]) ? job.rollTargets[i] : null);
+    const automatic=teams.filter(i=>specified[i]===null);
+    if (!automatic.length) return [specified];
     const plans=new Map();
     // Compare shared targets and policies that ask the higher-attack parties to roll higher.
     for (let m=0;m<multipliers.length;m++) {
-      for (let count=1;count<=teams.length;count++) {
+      for (let count=1;count<=automatic.length;count++) {
         for (const lower of [1,multipliers[Math.max(0,m-1)]]) {
-          const targets=power.map(()=>null);
-          teams.forEach((team,rank)=>{targets[team]=rank<count?multipliers[m]:lower;});
+          const targets=specified.slice();
+          automatic.forEach((team,rank)=>{targets[team]=rank<count?multipliers[m]:lower;});
           plans.set(targets.join(','),targets);
         }
       }

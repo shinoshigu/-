@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v19.7.1</title>
-  <script defer src="../assets/js/locale.js?v=19.7.1"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=19.7.1">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=19.7.1">
+  <title>ボス戦計算機 v19.7.2</title>
+  <script defer src="../assets/js/locale.js?v=19.7.2"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.7.2">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=19.7.2">
 </head>
 <body>
 <main class="wrap">
@@ -16,7 +16,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v19.7.1</span></h1>
+    <h1>ボス戦計算機 <span class="version">v19.7.2</span></h1>
     <p class="muted" data-en="Enter up to three monsters per player to compare clear chances, dice multipliers and clear times.">自分の編成を入力すると、難易度ごとの勝率・必要な出目倍率・討伐時間が分かります。</p>
   </section>
   <section class="panel">
@@ -24,7 +24,6 @@
     <p id="startup-status" role="status">キャラデータを読み込み中…</p>
     <div class="grid boss-controls">
       <div class="field"><label for="players" data-en="Players (including inactive accounts)">参加人数（報酬用サブを含む）</label><select id="players"><option>1</option><option>2</option><option>3</option><option>4</option></select></div>
-      <div class="field"><label for="target" data-en="Target clear chance (%)">目標勝率（%）</label><input id="target" type="number" min="1" max="100" step="1" value="80" aria-label="目標勝率（%）"></div>
     </div>
     <div id="team-tabs" role="group" aria-label="編成 / Parties"></div>
     <div class="chars" id="chars"></div>
@@ -41,6 +40,11 @@
   </section>
   <section class="panel" id="win-forecast">
     <h2 data-en="Win chance by difficulty">難易度別の勝率</h2>
+    <div class="forecast-goals">
+      <div class="field"><label for="target" data-en="Target win chance (%)">目標勝率（%）</label><input id="target" type="number" min="1" max="100" step="1" value="80"></div>
+      <div id="roll-targets"></div>
+    </div>
+    <p class="goal-help" data-en="Choose the minimum roll to hold for each entered party. Auto suggests a threshold for your target win chance.">目標出目は、引いたら維持する最低倍率です。「おまかせ」は目標勝率に合わせて提案します。編成を入力した人に適用します。</p>
     <div id="difficulty-tabs" role="tablist" aria-label="難易度 / Difficulty"></div>
     <div id="results" role="tabpanel" tabindex="0"></div>
     <p id="recommend" class="muted" role="status"></p>
@@ -72,9 +76,9 @@
     </details>
   </section>
 </main>
-<script defer src="../assets/js/catalog-picker.js?v=19.7.1"></script>
-<script defer src="../assets/js/characters.js?v=19.7.1"></script>
-<script defer src="../assets/js/boss-model.js?v=19.7.1"></script>
-<script defer src="../assets/js/boss-battle.js?v=19.7.1"></script>
-<script defer src="../assets/js/boss.js?v=19.7.1"></script>
+<script defer src="../assets/js/catalog-picker.js?v=19.7.2"></script>
+<script defer src="../assets/js/characters.js?v=19.7.2"></script>
+<script defer src="../assets/js/boss-model.js?v=19.7.2"></script>
+<script defer src="../assets/js/boss-battle.js?v=19.7.2"></script>
+<script defer src="../assets/js/boss.js?v=19.7.2"></script>
 </body></html>

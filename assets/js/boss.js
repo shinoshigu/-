@@ -69,6 +69,16 @@ function teamSlots(index) {return index===0 ? state.chars : state.allies[index-1
 
 function teamName(index) {return index===0 ? tr('自分','You') : tr('味方','Ally')+' '+index;}
 
+function renderRollTargets() {
+  const fields=Array.from({length:state.players},(_,i)=>{
+    const id='roll-target-'+i;
+    const label=tr(teamName(i)+'の目標出目',teamName(i)+' · target roll');
+    const options=B.multipliers.map(m=>`<option value="${m}" ${m===state.rollTargets[i]?'selected':''}>${multiple(m)}${tr('以上',' or higher')}</option>`).join('');
+    return `<div class="field"><label for="${id}">${label}</label><select id="${id}" data-target-team="${i}"><option value="">${tr('おまかせ','Auto')}</option>${options}</select></div>`;
+  });
+  $('roll-targets').innerHTML=fields.join('');
+}
+
 function drawTabs() {
   $('team-tabs').innerHTML=Array.from({length:state.players},(_,i)=>
     `<button type="button" data-team="${i}" aria-pressed="${i===activeTeam}">${esc(teamName(i))}</button>`).join('');
@@ -83,6 +93,7 @@ function buildJob(parties,other) {
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
     otherDps:other,dice:'random',allyDice:Array(state.players-1).fill('random'),
+    rollTargets:parties.map((rows,i)=>rows.some(row=>row.attack>0 && row.hp>0)?state.rollTargets[i]:null),
     flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:defaults.rollPeriod,specialFactor:state.specialFactor};
 }
 
@@ -114,6 +125,11 @@ function renderRecommendation() {
   let message='';
   if (currentJob.units.length && pending<4) {
     message=tr(`難易度を計算中（${pending}/4）`,`Simulating difficulties (${pending}/4)`);
+  } else if (currentJob.rollTargets.some(m=>m!==null)) {
+    const best=strategies.findLastIndex(plans=>plans && B.qualifying(plans,state.target/100).length>0);
+    message=best<0
+      ? tr(`指定した出目条件で目標勝率${state.target}%に届く期限は確認できませんでした。`,`No supported deadline reached ${state.target}% with these roll targets.`)
+      : tr(`指定した出目条件の達成時に勝率${state.target}%に届く最高難易度は「${title(M.difficulties[best])}」です。`,`Highest difficulty reaching ${state.target}% when the roll conditions are met: ${title(M.difficulties[best])}.`);
   } else if (index>=0) {
     message=tr(`10秒ごとの振り直しで勝率${state.target}%に届く最高難易度は「${title(M.difficulties[index])}」です。`,`Highest difficulty reaching ${state.target}% with rerolls every 10 seconds: ${title(M.difficulties[index])}.`);
   } else if (currentJob.units.length) {
@@ -135,21 +151,30 @@ function recommendedPlan(plans) {
       }
     }
   }
+  if (!best && currentJob.rollTargets.some(m=>m!==null) && plans.length) {
+    // Still report the unconditional result for a rare target, without claiming a deadline.
+    const policy=plans.reduce((a,b)=>(b.deadlines.at(-1)?.count??0)>(a.deadlines.at(-1)?.count??0)?b:a);
+    return {targets:policy.targets,strategyRate:policy.rate,rolls:null,count:policy.deadlines.at(-1)?.count??0};
+  }
   return best;
 }
 
 function conditionHtml(plan) {
   if (!plan) return `<p>${tr('条件を満たした試行が30件に届きません。','Fewer than 30 trials met a condition.')}</p>`;
-  const timing=duration((plan.rolls-1)*currentJob.rollPeriod);
-  const deadline=tr(`${plan.rolls}回目までに`,`By roll ${plan.rolls}`);
+  const hasDeadline=plan.rolls!==null;
+  const timing=hasDeadline?`<small>（${duration((plan.rolls-1)*currentJob.rollPeriod)}）</small>`:'';
+  const deadline=hasDeadline?tr(`${plan.rolls}回目までに`,`By roll ${plan.rolls}`):tr('期限は未判定','Deadline undetermined');
   const rows=plan.targets.map((target,i)=>{
     const value=target===null?tr('編成未入力・条件なし','No lineup · no requirement'):multiple(target)+tr(' 以上',' or higher');
     return `<li><span>${teamName(i)}</span><strong>${value}</strong></li>`;
   }).join('');
-  const below=plan.rate*100<state.target ? `<p class="small">${tr(`目標${state.target}%未達。試した条件で最も高い推定勝率です。`,`Below the ${state.target}% target. Highest estimated rate among tested conditions.`)}</p>`:'';
-  return `<div class="roll-plan"><div><h3>${deadline} <small>（${timing}）</small></h3><ul class="team-targets">${rows}</ul></div>
-    <div class="plan-rate"><span>${tr('条件達成時の勝率','Win chance if met')}</span><strong>${chance(plan.rate)}</strong></div></div>
-    ${below}<p class="small">${tr('初回は開幕。各自10秒ごとに振り直し、目標以上が出たらその倍率を維持します。','Roll at the start and every 10 seconds. Each player holds their first roll at or above their target.')}</p>`;
+  const below=hasDeadline && plan.rate*100<state.target ? `<p class="small">${tr(`目標${state.target}%未達。試した条件で最も高い推定勝率です。`,`Below the ${state.target}% target. Highest estimated rate among tested conditions.`)}</p>`:'';
+  const opening=currentJob.rollTargets.some(m=>m!==null)
+    ? `<p class="target-policy-rate">${tr('この出目を狙った場合の開幕からの勝率','Overall win chance pursuing these targets')} <strong>${chance(plan.strategyRate)}</strong></p>`:'';
+  const samples=hasDeadline?'':`<p class="small">${tr(`条件達成は${plan.count}件です。期限と条件付き勝率の表示には30件必要です。`,`The conditions were met in ${plan.count} trials. A deadline and conditional win chance require 30.`)}</p>`;
+  return `<div class="roll-plan"><div><h3>${deadline} ${timing}</h3><ul class="team-targets">${rows}</ul></div>
+    <div class="plan-rate"><span>${tr('条件達成時の勝率','Win chance if met')}</span><strong>${hasDeadline?chance(plan.rate):'—'}</strong></div></div>
+    ${samples}${below}${opening}<p class="small">${tr('初回は開幕。各自10秒ごとに振り直し、目標以上が出たらその倍率を維持します。','Roll at the start and every 10 seconds. Each player holds their first roll at or above their target.')}</p>`;
 }
 
 function renderForecast() {
@@ -171,7 +196,7 @@ function renderForecast() {
   const group=state.players>1;
   const caption=group?tr('全員が同じ倍率を開幕から維持した場合','All players hold the same multiplier from the start'):tr('自分がその倍率を開幕から維持した場合','You hold this multiplier from the start');
   const unknown=current.unknown+current.draw;
-  const notes=plan?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
+  const notes=plan && plan.rolls!==null?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
   $('results').innerHTML=`${conditionHtml(plan)}
     <p class="current-outcome">${tr('10秒ごとに振り直す場合','Rerolling every 10 seconds')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
     <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目ごとの勝率','Details · win chance by roll')}</summary>
@@ -211,7 +236,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.7.1';
+    let url='../assets/js/boss-battle.js?v=19.7.2';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -256,14 +281,14 @@ function update() {
   }
   renderRecommendation();renderForecast();save();
 }
-  function localize(){for(const el of document.querySelectorAll('[data-en]')){el.dataset.ja??=el.textContent;el.textContent=en()?el.dataset.en:el.dataset.ja;}renderDifficultyTabs();renderRows();renderHp();update();}
+  function localize(){for(const el of document.querySelectorAll('[data-en]')){el.dataset.ja??=el.textContent;el.textContent=en()?el.dataset.en:el.dataset.ja;}renderDifficultyTabs();renderRollTargets();renderRows();renderHp();update();}
   function match(c,query){const q=query.trim().toLowerCase();if(!q)return null;return rules.catalogEntries(c.category).find(e=>[label(e),e.name,e.nameEn,e.id,e.no==null?'':String(e.no),e.no==null?'':`no.${e.no}`].some(v=>v&&String(v).toLowerCase()===q));}
   function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
     rules=createMoncolleCharacters(data);state={settingsVersion:3,chars:Array.from({length:3},blank),players:1,other:0,overrides:{},
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),
-      target:defaults.target,trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
+      target:defaults.target,rollTargets:Array(4).fill(null),trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
       stepDown:defaults.stepDown,specialFactor:defaults.specialFactor,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
@@ -272,6 +297,9 @@ function update() {
         if (Array.isArray(old.chars) && old.chars.length===3) state.chars=old.chars.map(normalize);
         state.players=bounded(old.players,1,4);
         state.other=positive(old.other);
+        if (Array.isArray(old.rollTargets)) {
+          state.rollTargets=state.rollTargets.map((_,i)=>B.multipliers.includes(old.rollTargets[i])?old.rollTargets[i]:null);
+        }
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
@@ -345,7 +373,14 @@ function update() {
       teamSlots(activeTeam)[+el.dataset.i].mutation=el.value;
       update();
     },{passive:false});
-    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRows();renderHp();update();});
+    $('roll-targets').addEventListener('change',ev=>{
+      const select=ev.target.closest('[data-target-team]');
+      if (!select) return;
+      const value=Number(select.value);
+      state.rollTargets[Number(select.dataset.targetTeam)]=B.multipliers.includes(value)?value:null;
+      update();
+    });
+    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRollTargets();renderRows();renderHp();update();});
     $('other').addEventListener('input',()=>{state.other=positive($('other').value);update();});
     $('hp-fields').addEventListener('input',ev=>{if(ev.target.dataset.hp==null)return;const v=positive(ev.target.value);if(v){state.overrides[hpKey(+ev.target.dataset.hp)]=v;update();}});
     $('hp-fields').addEventListener('change',ev=>{if(ev.target.dataset.hp!=null)ev.target.value=hpValue(+ev.target.dataset.hp);});
