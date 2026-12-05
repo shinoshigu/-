@@ -1,5 +1,5 @@
 /* Boss pages share the stage controls and base typography. */
-.boss-controls, .boss-hp-grid, .dice-settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.boss-controls, .boss-hp-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .boss-controls { margin-bottom:14px; }
 .boss-hp-grid { margin:12px 0; }
 .boss-hp button, .forecast-detail { font-size:.92rem; }
@@ -12,7 +12,6 @@
 .raid-flags label { display:flex; gap:5px; align-items:center; }
 .raid-flags input { width:1rem; min-height:1rem; height:1rem; }
 details>summary { cursor:pointer; }
-.saved-dice h3 { font-size:1rem; margin:1rem 0 .5rem; }
 #difficulty-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; background:#eaf0f7; border-radius:10px; padding:4px; margin:16px 0; }
 #difficulty-tabs button { min-width:0; background:transparent; color:#36536f; border:0; padding:10px 4px; border-radius:7px; font-size:clamp(.79rem,2.6vw,1rem); }
 #difficulty-tabs button[aria-selected=true] { background:#174f83; color:white; }
@@ -38,7 +37,7 @@ details>summary { cursor:pointer; }
 .forecast-detail th:first-child { text-align:left; }
 #recommend:empty { display:none; }
 @media(max-width:520px) {
-  .boss-controls, .dice-settings-grid { grid-template-columns:1fr; }
+  .boss-controls { grid-template-columns:1fr; }
   .roll-plan { grid-template-columns:1fr; gap:12px; padding:14px; }
   .plan-rate { display:flex; align-items:baseline; gap:10px; text-align:left; border-top:1px solid #d3e2ed; padding-top:10px; }
   .boss-summary { grid-template-columns:1fr; gap:6px; }

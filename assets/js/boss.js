@@ -75,25 +75,6 @@ function drawTabs() {
   $('team-note').textContent=state.players===1?'':tr('味方の名前を選んで3体まで入力できます。空欄の参加者はボスHPの人数に数え、火力は0として扱います。','Select an ally above to enter up to three monsters. Empty parties count toward boss HP and deal zero damage.');
 }
 
-function renderDiceSettings() {
-  const parent=$('dice-settings');
-  parent.replaceChildren();
-  for (let i=0;i<state.players;i++) {
-    const label=document.createElement('label');
-    label.className='field';
-    label.textContent=teamName(i);
-    const select=$('dice-options').content.firstElementChild.cloneNode(true);
-    select.dataset.diceTeam=i;
-    select.value=i===0?state.dice:state.allyDice[i-1];
-    if (en()) for (const option of select.options) option.textContent=option.dataset.en;
-    label.append(select);parent.append(label);
-  }
-}
-
-function startingDice(value) {return typeof value==='number'?value:B.meanDice;}
-
-function readDice(value) {return ['random','mean','hold'].includes(value)?value:B.multipliers.includes(Number(value))?Number(value):'random';}
-
 function buildJob(parties,other) {
   const traits=rules.CHARACTERS;
   return {units:parties.flat().filter(u=>u.hp>0 && u.attack>0),
@@ -101,8 +82,8 @@ function buildJob(parties,other) {
     traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
-    otherDps:other,dice:state.dice,allyDice:state.allyDice.slice(0,state.players-1),
-    flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:state.rollPeriod,specialFactor:state.specialFactor};
+    otherDps:other,dice:'random',allyDice:Array(state.players-1).fill('random'),
+    flags:{...state.flags},seed:state.seed,trials:state.trials,rollPeriod:defaults.rollPeriod,specialFactor:state.specialFactor};
 }
 
 function chance(rate) {return (100*rate).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:2})+'%';}
@@ -134,9 +115,9 @@ function renderRecommendation() {
   if (currentJob.units.length && pending<4) {
     message=tr(`難易度を計算中（${pending}/4）`,`Simulating difficulties (${pending}/4)`);
   } else if (index>=0) {
-    message=tr(`現在の出目設定で勝率${state.target}%に届く最高難易度は「${title(M.difficulties[index])}」です。`,`Highest difficulty reaching ${state.target}% with your dice settings: ${title(M.difficulties[index])}.`);
+    message=tr(`10秒ごとの振り直しで勝率${state.target}%に届く最高難易度は「${title(M.difficulties[index])}」です。`,`Highest difficulty reaching ${state.target}% with rerolls every 10 seconds: ${title(M.difficulties[index])}.`);
   } else if (currentJob.units.length) {
-    message=tr(`現在の出目設定で勝率${state.target}%に届いた難易度はありません。`,`No difficulty reached ${state.target}% with your dice settings.`);
+    message=tr(`10秒ごとの振り直しで勝率${state.target}%に届いた難易度はありません。`,`No difficulty reached ${state.target}% with rerolls every 10 seconds.`);
   }
   $('recommend').textContent=message;
 }
@@ -192,10 +173,10 @@ function renderForecast() {
   const unknown=current.unknown+current.draw;
   const notes=plan?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
   $('results').innerHTML=`${conditionHtml(plan)}
-    <p class="current-outcome">${tr('現在の出目設定','Current dice settings')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
+    <p class="current-outcome">${tr('10秒ごとに振り直す場合','Rerolling every 10 seconds')} · ${tr('勝率','Wins')} <strong>${chance(current.rate)}</strong> · ${tr('討伐時間の中央値','Median clear time')} <strong>${median(current)}</strong></p>
     <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 出目ごとの勝率','Details · win chance by roll')}</summary>
       <table><caption>${caption}</caption><thead><tr><th scope="col">${tr('出目倍率','Multiplier')}</th><th scope="col">${tr('勝率','Wins')}</th><th scope="col">${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
-      <p class="small">${notes}</p>${unknown?`<p class="small">${tr('現在の設定で未判定（相打ち含む）','Unresolved at current settings, including ties')} ${unknown}/${currentJob.trials}</p>`:''}
+      <p class="small">${notes}</p>${unknown?`<p class="small">${tr('10秒ごとの振り直しで未判定（相打ち含む）','Unresolved with rerolls every 10 seconds, including ties')} ${unknown}/${currentJob.trials}</p>`:''}
       ${data}</details>`;
 }
 
@@ -230,7 +211,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=19.7';
+    let url='../assets/js/boss-battle.js?v=19.7.1';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -257,12 +238,13 @@ function update() {
     t('ボス戦勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',ticketTrait.goldTicketRate,ticketTrait.rainbowTicketRate);
   $('attack').textContent=fmt(own.attack);
   const expected=parties.map(rows=>rows.reduce((sum,u)=>sum+(state.flags.traits?u.expected:u.attack),0)/M.attackInterval);
-  $('dps').textContent=(expected[0]*startingDice(state.dice)).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});
+  $('dps').textContent=(expected[0]*B.meanDice).toLocaleString(en()?'en-US':'ja-JP',{maximumFractionDigits:1});
   $('hp').textContent=fmt(all.hp);
   const base=parties.flat().reduce((sum,u)=>sum+u.attack,0)/M.attackInterval;
-  const raidDps=expected.reduce((sum,n,i)=>sum+n*startingDice(i?state.allyDice[i-1]:state.dice),0)+other;
-  $('raid-stats').textContent=tr(`入力編成の基礎DPS ${fmt(base)} ／ 特性込み ${fmt(expected.reduce((a,b)=>a+b,0))} ／ 出目・追加火力込み ${fmt(raidDps)}`,
-    `Base raid DPS ${fmt(base)} / with traits ${fmt(expected.reduce((a,b)=>a+b,0))} / including dice and extra DPS ${fmt(raidDps)}`);
+  const traitDps=expected.reduce((sum,n)=>sum+n,0);
+  const raidDps=traitDps*B.meanDice+other;
+  $('raid-stats').textContent=tr(`入力編成の基礎DPS ${fmt(base)} ／ 特性込み ${fmt(traitDps)} ／ 出目・追加火力込み ${fmt(raidDps)}`,
+    `Base raid DPS ${fmt(base)} / with traits ${fmt(traitDps)} / including dice and extra DPS ${fmt(raidDps)}`);
   $('vote-guide').hidden=state.players!==3||!own.attack;
   const vote=M.difficulties.filter(d=>own.attack>=d.voteThreshold).at(-1);
   $('vote-guide').textContent=vote?tr(`3人時の投票画面で満たす推奨DPSは「${vote.name}」（${fmt(vote.voteThreshold)}）までです。`,`Three-player voting reference: up to ${vote.en} (${fmt(vote.voteThreshold)}).`):tr('3人時の初級推奨DPSは2,874です。','Beginner voting reference with three players: 2,874.');
@@ -274,15 +256,15 @@ function update() {
   }
   renderRecommendation();renderForecast();save();
 }
-  function localize(){for(const el of document.querySelectorAll('[data-en]')){el.dataset.ja??=el.textContent;el.textContent=en()?el.dataset.en:el.dataset.ja;}renderDifficultyTabs();renderDiceSettings();renderRows();renderHp();update();}
+  function localize(){for(const el of document.querySelectorAll('[data-en]')){el.dataset.ja??=el.textContent;el.textContent=en()?el.dataset.en:el.dataset.ja;}renderDifficultyTabs();renderRows();renderHp();update();}
   function match(c,query){const q=query.trim().toLowerCase();if(!q)return null;return rules.catalogEntries(c.category).find(e=>[label(e),e.name,e.nameEn,e.id,e.no==null?'':String(e.no),e.no==null?'':`no.${e.no}`].some(v=>v&&String(v).toLowerCase()===q));}
   function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
-    rules=createMoncolleCharacters(data);state={settingsVersion:3,chars:Array.from({length:3},blank),players:1,other:0,dice:'random',overrides:{},
-      allies:Array.from({length:3},()=>Array.from({length:3},blank)),allyDice:Array(3).fill('random'),
+    rules=createMoncolleCharacters(data);state={settingsVersion:3,chars:Array.from({length:3},blank),players:1,other:0,overrides:{},
+      allies:Array.from({length:3},()=>Array.from({length:3},blank)),
       target:defaults.target,trials:defaults.trials,seed:defaults.seed,highestDamage:defaults.highestDamage,
-      stepDown:defaults.stepDown,specialFactor:defaults.specialFactor,rollPeriod:defaults.rollPeriod,
+      stepDown:defaults.stepDown,specialFactor:defaults.specialFactor,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
       const old = JSON.parse(localStorage.getItem(storage)||'null');
@@ -291,11 +273,8 @@ function update() {
         state.players=bounded(old.players,1,4);
         state.other=positive(old.other);
         const legacy=old.settingsVersion == null;
-        state.dice=legacy && old.dice==='hold' ? 'random' : readDice(old.dice);
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
-          const savedDice=readDice(old.allyDice?.[i]);
-          state.allyDice[i]=legacy && savedDice===1 ? 'random' : savedDice;
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;
         if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;
@@ -312,8 +291,6 @@ function update() {
           if (old.settingsVersion===2 && positive(old.growth)) state.stepDown=1/Number(old.growth);
           else state.stepDown=positive(old.stepDown)||defaults.stepDown;
         }
-        // v19.6.1 stored an obsolete 6-second reroll period; use the verified 10 seconds.
-        state.rollPeriod=defaults.rollPeriod;
         for (const k of Object.keys(state.flags)) if (typeof old.flags?.[k]==='boolean') state.flags[k]=old.flags[k];
         for (const [k,v] of Object.entries(old.overrides||{})) {
           if (/^[1-4]:[0-3]$/.test(k) && positive(v)) state.overrides[k]=positive(v);
@@ -321,12 +298,6 @@ function update() {
       }
     } catch {}
     $('players').value=state.players;$('other').value=state.other;
-    $('dice-settings').addEventListener('change',ev=>{
-      const team=Number(ev.target.dataset.diceTeam);
-      const value=readDice(ev.target.value);
-      if (team===0) state.dice=value; else state.allyDice[team-1]=value;
-      update();
-    });
     $('team-tabs').addEventListener('click',ev=>{
       const button=ev.target.closest('[data-team]'); if (!button) return;
       activeTeam=Number(button.dataset.team); renderRows(); update();
@@ -374,7 +345,7 @@ function update() {
       teamSlots(activeTeam)[+el.dataset.i].mutation=el.value;
       update();
     },{passive:false});
-    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderDiceSettings();renderRows();renderHp();update();});
+    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRows();renderHp();update();});
     $('other').addEventListener('input',()=>{state.other=positive($('other').value);update();});
     $('hp-fields').addEventListener('input',ev=>{if(ev.target.dataset.hp==null)return;const v=positive(ev.target.value);if(v){state.overrides[hpKey(+ev.target.dataset.hp)]=v;update();}});
     $('hp-fields').addEventListener('change',ev=>{if(ev.target.dataset.hp!=null)ev.target.value=hpValue(+ev.target.dataset.hp);});

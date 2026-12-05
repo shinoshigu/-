@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v19.7</title>
-  <script defer src="../assets/js/locale.js?v=19.7"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=19.7">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=19.7">
+  <title>ボス戦計算機 v19.7.1</title>
+  <script defer src="../assets/js/locale.js?v=19.7.1"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.7.1">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=19.7.1">
 </head>
 <body>
 <main class="wrap">
@@ -16,7 +16,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v19.7</span></h1>
+    <h1>ボス戦計算機 <span class="version">v19.7.1</span></h1>
     <p class="muted" data-en="Enter up to three monsters per player to compare clear chances, dice multipliers and clear times.">自分の編成を入力すると、難易度ごとの勝率・必要な出目倍率・討伐時間が分かります。</p>
   </section>
   <section class="panel">
@@ -56,19 +56,6 @@
         <div class="field"><label for="specialFactor" data-en="Special attack multiplier">SP攻撃倍率</label><input id="specialFactor" type="number" min="0.01" step="any" value="2"></div>
         <div class="field"><label data-en="Dice reroll cooldown">サイコロ再抽選間隔</label><span data-en="10 seconds (fixed)">10秒（固定）</span></div>
       </div>
-      <div class="saved-dice">
-        <h3 data-en="Dice settings for the current lineup">現在の編成で使う出目設定</h3>
-        <div class="grid dice-settings-grid" id="dice-settings"></div>
-        <template id="dice-options"><select><option value="1" data-en="×1.0 · total 4–6">×1.0（合計4〜6）</option>
-      <option value="1.4" data-en="×1.4 · total 7–9">×1.4（合計7〜9）</option>
-      <option value="1.8" data-en="×1.8 · total 10–12">×1.8（合計10〜12）</option>
-      <option value="2.2" data-en="×2.2 · total 13–15">×2.2（合計13〜15）</option>
-      <option value="2.6" data-en="×2.6 · total 16–17">×2.6（合計16〜17）</option>
-      <option value="3" data-en="×3.0 · triples">×3.0（ゾロ目）</option>
-      <option value="hold" data-en="Initial random roll, then hold">初回自動抽選・維持</option>
-      <option value="random" selected data-en="Reroll every 10 seconds">10秒ごとに振り直す</option>
-      <option value="mean" data-en="Fixed theoretical mean (1.772×)">理論平均で固定（約1.772倍）</option></select></template>
-      </div>
       <div class="raid-flags">
         <label><input type="checkbox" id="evasion" checked><span data-en="Evasion">回避</span></label>
         <label><input type="checkbox" id="specialDodge" checked><span data-en="Evade specials">SP回避</span></label>
@@ -80,14 +67,14 @@
       <p class="muted" id="damage-rule" data-en="Each step down from Highest multiplies normal damage by the selected factor. With the defaults, Advanced takes 3,700 × 0.7 = 2,590. Boss HP comes from the table for the selected difficulty and player count.">通常被ダメージは最高を基準に、難易度が1段下がるごとに指定の倍率を掛けて推定します。初期設定での上級は3,700 × 0.7 ＝ 2,590です。ボスHPには難易度・参加人数別の表を使います。</p>
       <p class="muted" data-en="The boss hits everyone every 6 seconds in a normal, normal, special cycle. Specials deal twice normal damage by default. Special evasion is provisional. Allies attack every 2 seconds. Simultaneous knockouts count as unresolved.">ボスは6秒ごとに通常・通常・SPの順で全体攻撃します。SPは初期設定で通常の2倍です。SP回避は暫定です。味方は2秒ごとに攻撃し、同時に全滅・討伐した場合は未判定にします。</p>
       <p class="muted" data-en="Each limit break adds 2 percentage points of evasion. A surviving JK adds 5 points to their own party. A surviving Labril heals their own surviving party for 5% of max HP every 30 seconds, after damage. These auras do not stack. Base evasion is assumed zero.">1凸につき回避率が2ポイント上がります。生存中のJKは自チームに5ポイント加算し、ラブリルは30秒ごとに被弾処理の後、自チームの生存者を最大HPの5%回復します。どちらも重複なし、基礎回避率は暫定0%です。</p>
-      <p class="muted" data-en="The initial roll is automatic; rerolling is optional every 10 seconds. Dice persist until rerolled. Fixed mode is a comparison. Random dice assume independent fair rolls per player, shared by that player’s monsters. A DPS-only ally contributes until the last entered monster falls; the remaining outcome is unknown. The simulation stops at 1 hour and marks unfinished fights unresolved.">初回は自動抽選し、10秒ごとに任意の振り直しが可能です。再抽選までは倍率が固定されます。固定倍率モードはその倍率を維持する比較用です。振り直しはプレイヤーごとに独立した公平な3個のサイコロを想定し、同じ人の3体には共通の出目を使います。簡易火力は入力済みキャラの全滅まで加算し、その後は未判定です。計算上限の1時間に達した場合も未判定です。</p>
+      <p class="muted" data-en="The baseline rolls at the start and every 10 seconds. In the fixed comparison, all players hold the same multiplier. Random dice assume independent fair rolls per player, shared by that player’s monsters. A DPS-only ally contributes until the last entered monster falls; the remaining outcome is unknown. The simulation stops at 1 hour and marks unfinished fights unresolved.">通常の勝率は開幕に抽選し、その後10秒ごとに振り直す場合で計算します。倍率別の比較では全員が指定倍率を維持します。振り直しはプレイヤーごとに独立した公平な3個のサイコロを想定し、同じ人の3体には共通の出目を使います。簡易火力は入力済みキャラの全滅まで加算し、その後は未判定です。計算上限の1時間に達した場合も未判定です。</p>
       <p class="muted" data-en="The level breakpoint at 100 and some Illusion variants are estimates. Highest solo HP defaults to 3,979,800; 4,060,200 has also been observed.">Lv100の補正式の境界と一部の幻変異は暫定です。最高ソロHPは3,979,800を初期値とし、4,060,200の実測例もあります。</p>
     </details>
   </section>
 </main>
-<script defer src="../assets/js/catalog-picker.js?v=19.7"></script>
-<script defer src="../assets/js/characters.js?v=19.7"></script>
-<script defer src="../assets/js/boss-model.js?v=19.7"></script>
-<script defer src="../assets/js/boss-battle.js?v=19.7"></script>
-<script defer src="../assets/js/boss.js?v=19.7"></script>
+<script defer src="../assets/js/catalog-picker.js?v=19.7.1"></script>
+<script defer src="../assets/js/characters.js?v=19.7.1"></script>
+<script defer src="../assets/js/boss-model.js?v=19.7.1"></script>
+<script defer src="../assets/js/boss-battle.js?v=19.7.1"></script>
+<script defer src="../assets/js/boss.js?v=19.7.1"></script>
 </body></html>
