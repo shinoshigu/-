@@ -39,9 +39,8 @@ function createBossBattle() {
     let bossHp=boss.hp, nextAlly=limits.firstAlly, nextBoss=limits.firstBoss;
     let nextHeal=traits.healInterval, bossHits=0, taken=0, dodges=0;
     let remaining=units.length, time=0, outcome='unknown';
-    const threshold=typeof ownDice==='object'?ownDice.threshold:null;
+    const firstHits=settings.map((setting,i)=>typeof setting==='object' && factors[i]>=setting.threshold ? 1 : null);
     const periodSeconds=job.rollPeriod||limits.rollPeriod;
-    let firstHit=threshold!==null&&factors[0]>=threshold?1:null, ownRolls=1;
     let nextRoll=periodSeconds;
     while (remaining && bossHp>0) {
       time=Math.min(nextAlly,nextBoss,nextHeal,nextRoll);
@@ -54,12 +53,10 @@ function createBossBattle() {
       // Dice are drawn at t=0. At each eligible time, reroll before simultaneous attacks.
       if (time===nextRoll) {
         for (let j=0;j<factors.length;j++) {
-          if (settings[j]==='random' || (j===0 && threshold!==null && firstHit===null && hp.some((h,i)=>h>0&&units[i].team===0))) {
+          const seeking=typeof settings[j]==='object' && firstHits[j]===null && hp.some((h,i)=>h>0&&units[i].team===j);
+          if (settings[j]==='random' || seeking) {
             factors[j]=roll(settings[j],rng);
-            if (j===0 && threshold!==null) {
-              ownRolls++;
-              if (factors[0]>=threshold) firstHit=ownRolls;
-            }
+            if (seeking && factors[j]>=settings[j].threshold) firstHits[j]=1+time/periodSeconds;
           }
         }
         nextRoll+=periodSeconds;
@@ -115,21 +112,46 @@ function createBossBattle() {
       if (bossHp<=0) outcome=remaining ? 'win' : 'draw';
       else if (!remaining) outcome=job.otherDps>0 ? 'unknown' : 'loss';
     }
+    const requiredHits=firstHits.filter((_,i)=>typeof settings[i]==='object');
+    const firstHit=requiredHits.length && requiredHits.every(n=>n!==null) ? Math.max(...requiredHits) : null;
     return {outcome,time,survivors:remaining,damage:boss.hp-Math.max(0,bossHp),
       taken,dodges,firstHit,life:down.map(t=>t??time)};
   }
+  function targetPlans(job) {
+    const power=Array(job.allyDice.length+1).fill(0);
+    for (const unit of job.units) power[unit.team]+=unit.attack;
+    const teams=power.map((_,i)=>i).filter(i=>power[i]>0).sort((a,b)=>power[b]-power[a]);
+    if (!teams.length) return [];
+    const plans=new Map();
+    // Compare shared targets and policies that ask the higher-attack parties to roll higher.
+    for (let m=0;m<multipliers.length;m++) {
+      for (let count=1;count<=teams.length;count++) {
+        for (const lower of [1,multipliers[Math.max(0,m-1)]]) {
+          const targets=power.map(()=>null);
+          teams.forEach((team,rank)=>{targets[team]=rank<count?multipliers[m]:lower;});
+          plans.set(targets.join(','),targets);
+        }
+      }
+    }
+    return [...plans.values()];
+  }
   function* forecast(job) {
-    const diceOptions=[...multipliers,'hold'];
-    if (!diceOptions.includes(job.dice)) diceOptions.push(job.dice);
+    const options=multipliers.map(dice=>({
+      dice,shared:true,current:job.dice===dice && job.allyDice.every(x=>x===dice),
+      battle:{...job,allyDice:job.allyDice.map(()=>dice)}
+    }));
+    options.push({dice:'hold',current:job.dice==='hold',battle:job});
+    if (!options.some(o=>o.current)) options.push({dice:job.dice,current:true,battle:job});
+    const plans=targetPlans(job);
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
-      for (const dice of diceOptions) {
+      for (const {dice,shared=false,current,battle} of options) {
         const times=[],life=job.units.map(()=>0);
         let unknown=0,draw=0,loss=0,lossDamage=0,lossTime=0,survivors=0,taken=0,dodges=0;
         for (let trial=0;trial<job.trials;trial++) {
           // Reuse the same stream across fixed multipliers to compare the same fights.
           const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
-          const r=simulate(job,boss,dice,random(seed));
+          const r=simulate(battle,boss,dice,random(seed));
           if (r.outcome==='win') times.push(r.time);
           else if (r.outcome==='loss') { loss++; lossTime+=r.time; lossDamage+=r.damage; }
           else if (r.outcome==='draw') draw++;
@@ -144,18 +166,20 @@ function createBossBattle() {
           const at=(times.length-1)*p,lo=Math.floor(at);
           return times[lo]+(times[Math.ceil(at)]-times[lo])*(at-lo);
         };
-        scenarios.push({dice,wins:times.length,rate:times.length/job.trials,unknown,draw,loss,
+        scenarios.push({dice,shared,current,wins:times.length,rate:times.length/job.trials,unknown,draw,loss,
           mean:times.length?times.reduce((a,b)=>a+b,0)/times.length:null,median:quantile(.5),
           p10:quantile(.1),p90:quantile(.9),lossDamage:loss?lossDamage/loss:null,lossTime:loss?lossTime/loss:null,
           survivors:survivors/job.trials,taken:taken/job.trials,dodges:dodges/job.trials,life:life.map(s=>s/job.trials)});
       }
       const strategies=[];
-      for (const threshold of (job.units.some(u=>u.team===0)?multipliers:[])) {
+      for (const targets of plans) {
+        const dice=targets.map(threshold=>threshold===null?1:{threshold});
+        const battle={...job,allyDice:dice.slice(1)};
         const reached=[],won=[],unresolved=[];
         let wins=0,unknown=0;
         for (let trial=0;trial<job.trials;trial++) {
           const seed=(job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0;
-          const r=simulate(job,boss,{threshold},random(seed));
+          const r=simulate(battle,boss,dice[0],random(seed));
           const win=r.outcome==='win', uncertain=r.outcome==='unknown'||r.outcome==='draw';
           if (win) wins++;
           if (uncertain) unknown++;
@@ -174,7 +198,7 @@ function createBossBattle() {
           count+=reached[n];success+=won[n]||0;pending+=unresolved[n]||0;
           deadlines.push({rolls:n,count,wins:success,unknown:pending,rate:success/count,reach:count/job.trials});
         }
-        strategies.push({threshold,wins,unknown,rate:wins/job.trials,deadlines});
+        strategies.push({targets,wins,unknown,rate:wins/job.trials,deadlines});
       }
       yield {difficulty:d,scenarios,strategies};
     }
@@ -183,8 +207,8 @@ function createBossBattle() {
   function qualifying(strategies,target,minSamples=30) {
     return strategies.map(s=>{
       const deadline=s.deadlines.filter(x=>x.count>=minSamples&&x.rate>=target).at(-1);
-      return deadline?{...deadline,threshold:s.threshold,strategyRate:s.rate}:null;
-    }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls||a.threshold-b.threshold);
+      return deadline?{...deadline,targets:s.targets,strategyRate:s.rate}:null;
+    }).filter(Boolean).sort((a,b)=>b.reach-a.reach||b.rate-a.rate||a.rolls-b.rolls);
   }
   return {config,multipliers,meanDice,diceValue,enemyHit,random,simulate,forecast,qualifying};
 }

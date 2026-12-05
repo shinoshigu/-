@@ -1,40 +1,47 @@
-/* The shared stage stylesheet controls all standard UI elements. */
-.boss-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 14px; }
-.boss-results { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.boss-results h3 { margin: 0 0 4px; font-size: 1rem; }
-.boss-results .small { margin-top: 4px; }
-.boss-hp summary { cursor: pointer; color: #53667b; font-weight: 650; font-size: .86rem; }
-.boss-hp-grid { grid-template-columns: repeat(2,minmax(0,1fr)); margin: 12px 0; }
-.boss-hp button { font-size: .86rem; }
-.boss-page-warning { color: #9a5a14; }
-@media(max-width:430px) {
-  .boss-controls { grid-template-columns: 1fr; }
-  .boss-results { gap: 8px; }
-  .boss-results .stat { padding: 11px; }
-  .boss-results .value { font-size: 1.2rem; }
-}
+/* Boss pages share the stage controls and base typography. */
+.boss-controls, .boss-hp-grid, .dice-settings-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.boss-controls { margin-bottom:14px; }
+.boss-hp-grid { margin:12px 0; }
+.boss-hp button, .forecast-detail { font-size:.92rem; }
+.boss-page-warning { color:#9a5a14; }
 #team-tabs { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0; }
-#team-tabs button { padding:.45rem .85rem; background:#fff; border:1px solid #bccbdc; color:#315171; }
-#team-tabs button[aria-pressed="true"] { color:white; background:#175aa6; border-color:#175aa6; }
-.boss-dice { max-width:320px; margin-bottom:12px; }
-.raid-guide { color:#153e6d; background:#edf5ff; padding:12px 14px; border-radius:8px; font-weight:650; }
-.boss-results .stat { min-width:0; padding:16px; }
-.boss-results .value { color:#154f84; }
+#team-tabs button { padding:.45rem .85rem; background:white; border:1px solid #bccbdc; color:#315171; }
+#team-tabs button[aria-pressed="true"] { background:#175aa6; border-color:#175aa6; color:white; }
 .boss-summary { margin:12px 0; }
 .raid-flags { display:flex; flex-wrap:wrap; gap:15px; margin:12px 0 18px; }
 .raid-flags label { display:flex; gap:5px; align-items:center; }
 .raid-flags input { width:1rem; min-height:1rem; height:1rem; }
-.forecast-detail { margin-top:10px; }
-.forecast-detail table { width:100%; min-width:0; border-collapse:collapse; font-size:.83rem; }
-.forecast-detail th,.forecast-detail td { text-align:right; padding:.35rem; }
 details>summary { cursor:pointer; }
-@media(max-width:580px) { .boss-results { grid-template-columns:minmax(0,1fr); } }
-
-.dice-strategy { margin:10px 0; padding:10px; border:1px solid #d2e1f0; border-radius:8px; background:#f5f9ff; overflow-wrap:anywhere; }
-
-.dice-condition { display:block; color:#153e6d; font-size:1.05rem; line-height:1.5; }
-.dice-condition-win { color:#315171; font-size:.88rem; margin-top:4px; }
-.dice-condition-win strong { color:#154f84; font-size:1.15rem; font-variant-numeric:tabular-nums; }
-.dice-strategy-detail { margin-top:10px; border-top:1px solid #d2e1f0; padding-top:7px; }
-.dice-strategy-detail summary { color:#53667b; font-size:.82rem; font-weight:600; }
-.dice-strategy-detail[open] summary { margin-bottom:7px; }
+.saved-dice h3 { font-size:1rem; margin:1rem 0 .5rem; }
+#difficulty-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; background:#eaf0f7; border-radius:10px; padding:4px; margin:16px 0; }
+#difficulty-tabs button { min-width:0; background:transparent; color:#36536f; border:0; padding:10px 4px; border-radius:7px; font-size:clamp(.79rem,2.6vw,1rem); }
+#difficulty-tabs button[aria-selected=true] { background:#174f83; color:white; }
+#difficulty-tabs button:focus-visible { outline:3px solid #edb132; outline-offset:1px; }
+.roll-plan { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:18px; align-items:center; padding:18px; border:1px solid #bfd7e9; border-radius:10px; background:#eff7fc; }
+.roll-plan h3 { margin:0; font-size:1.15rem; color:#193d61; }
+.roll-plan small { font-weight:500; font-size:.85rem; color:#42607a; }
+.team-targets { list-style:none; margin:8px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:6px 18px; }
+.team-targets li { display:flex; gap:6px; align-items:baseline; }
+.team-targets span { color:#47637c; font-size:.88rem; }
+.team-targets strong, .plan-rate strong { font-variant-numeric:tabular-nums; color:#123f67; }
+.plan-rate { text-align:right; }
+.plan-rate span, .plan-rate strong { display:block; }
+.plan-rate span { color:#395a75; font-size:.85rem; }
+.plan-rate strong { font-size:clamp(1.7rem,4vw,2.5rem); line-height:1.15; }
+#results .small,.boss-hit-line { color:#53667b; font-size:.84rem; }
+.current-outcome { font-size:.92rem; }
+.forecast-detail { border-top:1px solid #d6e2ed; padding-top:12px; }
+.forecast-detail summary { font-weight:650; color:#174f83; }
+.forecast-detail table { width:100%; min-width:0; border-collapse:collapse; font-size:.92rem; }
+.forecast-detail caption { padding:14px 0 8px; text-align:left; color:#425e79; }
+.forecast-detail th,.forecast-detail td { text-align:right; padding:.45rem; font-variant-numeric:tabular-nums; }
+.forecast-detail th:first-child { text-align:left; }
+#recommend:empty { display:none; }
+@media(max-width:520px) {
+  .boss-controls, .dice-settings-grid { grid-template-columns:1fr; }
+  .roll-plan { grid-template-columns:1fr; gap:12px; padding:14px; }
+  .plan-rate { display:flex; align-items:baseline; gap:10px; text-align:left; border-top:1px solid #d3e2ed; padding-top:10px; }
+  .boss-summary { grid-template-columns:1fr; gap:6px; }
+  .boss-summary .stat { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; gap:10px; }
+  .boss-summary .stat .value { font-size:1.25rem; }
+}

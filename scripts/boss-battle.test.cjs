@@ -140,3 +140,30 @@ test('シードによる再現・倍率の単調性・勝利0回の所要時間'
   const qualified=B.qualifying(f.strategies,.9);
   assert.ok(qualified.every(d=>d.rate>=.9&&d.count>=30));
  });
+
+test('各参加者が目標到達後に独立に維持し、最後に達した回を期限とする',()=>{
+  const units=[unit(100,1,'none',0),unit(100,1,'none',1)];
+  // 0 draws a triple, 1/216 draws ×1. Only the second party rerolls at 10s and 20s.
+  function run(hp,cap) {
+    const rolls=[0,1/216,1/216,0];
+    return fight([units[0],{...units[1],hp}],1e6,1,{dice:{threshold:3},allyDice:[{threshold:2.2}]},()=>rolls.shift(),cap);
+  }
+  assert.equal(run(100,19).firstHit,null);
+  assert.equal(run(100,20).firstHit,3);
+  assert.equal(run(1,20).firstHit,null);
+});
+
+test('マルチの固定出目は全員同倍率、現在の設定は各人の倍率を使う',()=>{
+  const job={...input([unit(10,2,'none',0),unit(10,10,'none',2)]),
+    dice:3,allyDice:[1,1,1],bosses:[{hp:70,damage:100}],trials:100};
+  const report=Array.from(B.forecast(job)).filter(Boolean)[0];
+  assert.equal(report.scenarios.filter(r=>r.shared).length,6);
+  assert.equal(report.scenarios.find(r=>r.shared && r.dice===3).rate,1);
+  assert.equal(report.scenarios.find(r=>r.current).rate,0);
+  assert.ok(report.strategies.every(s=>s.targets[1]===null && s.targets[3]===null));
+  assert.ok(report.strategies.some(s=>s.targets[0]<s.targets[2]));
+  for(const plan of B.qualifying(report.strategies,0)) {
+    assert.equal(plan.rate,plan.wins/plan.count);
+    assert.equal(plan.targets.length,4);
+  }
+});
