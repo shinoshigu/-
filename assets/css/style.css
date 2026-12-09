@@ -213,4 +213,17 @@ button:disabled { opacity: .55; cursor: wait; }
 .ranking-actions { margin-bottom: 12px; }
 .table-scroll { overflow: auto; }
 
+.food-fraction { display: flex; align-items: center; gap: 8px; }
+.food-fraction input { min-width: 0; flex: 1; }
+.food-fraction span { color: #53667b; font-weight: 700; }
+.food-view-field { max-width: 240px; }
+.food-steps { max-height: 360px; margin-top: 12px; }
+.food-recovery-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.food-recovery-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.food-recovery-breakdown { margin-top: 12px; }
+@media (max-width: 430px) {
+  .food-recovery-grid { grid-template-columns: 1fr; }
+  .food-recovery-stats { grid-template-columns: 1fr; }
+}
+
 #language { grid-column: 1 / -1; justify-self: end; width: auto; max-width: 8rem; align-self: center; font: inherit; padding: 7px 25px 7px 8px; border: 1px solid #b9c8d7; border-radius: 7px; color: #182538; background-color: #fff; }
