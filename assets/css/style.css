@@ -17,7 +17,7 @@ body { margin: 0; padding: 22px 12px; }
 }
 .mode-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   padding: 6px;
   margin: 0 0 14px;
@@ -27,7 +27,10 @@ body { margin: 0; padding: 22px 12px; }
   box-shadow: 0 2px 8px #1e304608;
 }
 .mode-link {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
   padding: 12px 16px;
   border-radius: 8px;
   color: #53667b;
@@ -210,4 +213,4 @@ button:disabled { opacity: .55; cursor: wait; }
 .ranking-actions { margin-bottom: 12px; }
 .table-scroll { overflow: auto; }
 
-#language { width: auto; max-width: 8rem; align-self: center; font: inherit; padding: 7px 25px 7px 8px; border: 1px solid #b9c8d7; border-radius: 7px; color: #182538; background-color: #fff; }
+#language { grid-column: 1 / -1; justify-self: end; width: auto; max-width: 8rem; align-self: center; font: inherit; padding: 7px 25px 7px 8px; border: 1px solid #b9c8d7; border-radius: 7px; color: #182538; background-color: #fff; }
