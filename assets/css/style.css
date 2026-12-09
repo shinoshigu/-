@@ -17,7 +17,7 @@ body { margin: 0; padding: 22px 12px; }
 }
 .mode-nav {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
   gap: 6px;
   padding: 6px;
   margin: 0 0 14px;
@@ -198,6 +198,9 @@ button:disabled { opacity: .55; cursor: wait; }
   body { padding: 10px 6px; }
   .panel { padding: 12px; }
   .grid { grid-template-columns: 1fr; }
+  .mode-nav { gap: 2px; padding: 4px; }
+  .mode-link { padding: 10px 3px; font-size: .8rem; }
+  #language { max-width: 5.6rem; font-size: .8rem; padding-left: 4px; }
   th, td { padding: 8px 6px; }
 }
 
