@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>エサ計算機 v19.7.7</title>
+  <script defer src="../assets/js/locale.js?v=19.7.6"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=19.7.6">
+</head>
+<body>
+<main class="wrap">
+  <nav class="mode-nav" aria-label="計算機の切り替え">
+    <a class="mode-link" href="../index.html">ステージ</a>
+    <a class="mode-link" href="../boss/index.html">ボス</a>
+    <a class="mode-link active" href="./index.html" aria-current="page">エサ</a>
+    <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
+  </nav>
+  <section class="panel">
+    <h1>エサ計算機 <span class="version">v19.7.7</span></h1>
+    <p class="muted">高級飴1個で1,000 EXP。各レベルの必要経験値を切り上げて合計します。</p>
+  </section>
+  <section class="panel">
+    <div class="grid">
+      <div class="field"><label for="current-level">現在レベル</label><input id="current-level" type="number" min="1" max="150" step="1" value="1" inputmode="numeric"></div>
+      <div class="field"><label for="target-level">目標レベル</label><input id="target-level" type="number" min="1" max="150" step="1" value="150" inputmode="numeric"></div>
+    </div>
+    <p id="food-error" class="warn" role="status" aria-live="polite"></p>
+  </section>
+  <section class="panel">
+    <h2>計算結果</h2>
+    <div class="stats">
+      <div class="stat"><div class="small">必要経験値</div><div class="value" id="required-exp">—</div></div>
+      <div class="stat"><div class="small">必要な高級飴</div><div class="value" id="candy-count">—</div></div>
+      <div class="stat"><div class="small">余る経験値</div><div class="value" id="extra-exp">—</div></div>
+    </div>
+  </section>
+</main>
+<script defer src="../assets/js/food.js?v=19.7.6"></script>
+</body>
+</html>
