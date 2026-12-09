@@ -44,6 +44,12 @@ function createBossBattle() {
   function simulate(job,boss,ownDice,rng,limits=config) {
     const {units,traits,flags} = job;
     const hp = units.map(u=>u.hp), down = units.map(()=>null);
+    // Assign random draws in a composition-based order, while keeping results in UI slot order.
+    const drawOrder = units.map((_,i)=>i).sort((a,b)=>{
+      const x=units[a], y=units[b];
+      return x.team-y.team || String(x.trait).localeCompare(String(y.trait)) ||
+        y.attack-x.attack || y.hp-x.hp || y.evade-x.evade;
+    });
     const settings = [ownDice,...job.allyDice];
     const factors = settings.map(value=>roll(value,rng));
     let bossHp=boss.hp, nextAlly=limits.firstAlly, nextBoss=limits.firstBoss;
@@ -73,7 +79,7 @@ function createBossBattle() {
       }
       if (time===nextAlly) {
         let damage=job.otherDps*limits.allyInterval;
-        for (let i=0;i<units.length;i++) {
+        for (const i of drawOrder) {
           if (hp[i]<=0) continue;
           const u=units[i];
           let power=u.attack;
@@ -90,7 +96,7 @@ function createBossBattle() {
       if (time===nextBoss) {
         const special=++bossHits%limits.specialEvery===0;
         const damage=boss.damage*(special?job.specialFactor:1);
-        for (let i=0;i<units.length;i++) {
+        for (const i of drawOrder) {
           if (hp[i]<=0) continue;
           const u=units[i];
           const evade=Math.min(1,Math.max(0,u.evade+(jk[u.team]?traits.jkDodge:0)));

@@ -50,7 +50,20 @@
     });
   }
   function raidParty(slots, rules, team, traitsEnabled=true) {
-    const paired = rules.pairedSlots(slots);
+    const pairCandidates = id => slots.flatMap((slot,i)=>slot.catalogId===id?[i]:[])
+      .sort((a,b)=>{
+        const score=i=>{
+          const slot=slots[i], entry=rules.CATALOG_BY_ID[slot.catalogId];
+          const breaks=rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
+          const stats=characterStats(entry,slot,false,breaks);
+          return [stats.attack,stats.hp];
+        };
+        const x=score(a), y=score(b);
+        return y[0]-x[0] || y[1]-x[1];
+      });
+    const mikon=pairCandidates('mikon'), ponja=pairCandidates('ponja');
+    const count=Math.min(mikon.length,ponja.length);
+    const paired=new Set([...mikon.slice(0,count),...ponja.slice(0,count)]);
     return slots.map((slot,i) => {
       const entry = rules.CATALOG_BY_ID[slot.catalogId];
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
