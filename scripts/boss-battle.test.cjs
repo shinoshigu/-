@@ -95,6 +95,24 @@ test('追加実測・凸・ペアのチーム範囲・特性無効時',()=>{
   assert.equal(M.raidParty([slot('ponja')],rules,0)[0].paired,false);
 });
 
+test('同じ編成を並べ替えてもペア対象と勝率は変わらない',()=>{
+  const a=[slot('mikon',150),slot('mikon',1),slot('ponja',150)];
+  const b=[a[1],a[2],a[0]];
+  const partyA=M.raidParty(a,rules,0);
+  const partyB=M.raidParty(b,rules,0);
+  assert.equal(partyA[0].paired,true);
+  assert.equal(partyA[1].paired,false);
+  assert.equal(partyB[0].paired,false);
+  assert.equal(partyB[2].paired,true);
+
+  const units=[unit(5200,480,'boss',0,.2),unit(4900,590,'none'),unit(4500,350,'kingNidra',0,.1)];
+  const job=roster=>({...input(roster),dice:2.2,allyDice:[],trials:500,bosses:[{hp:50000,damage:1000}]});
+  const result=roster=>Array.from(B.forecast(job(roster))).filter(Boolean)[0];
+  const first=result(units), swapped=result([units[2],units[0],units[1]]);
+  assert.deepEqual(first.scenarios.map(s=>[s.wins,s.median]),swapped.scenarios.map(s=>[s.wins,s.median]));
+  assert.deepEqual(first.strategies.map(s=>[s.wins,s.median]),swapped.strategies.map(s=>[s.wins,s.median]));
+});
+
 test('各人で共有される倍率、独立な振り直しと10秒の適用区間',()=>{
   const units=[unit(1000,10),unit(1000,10),unit(1000,10,'none',1)];
   const rolls=[0,1/216,1/216,0]; // 111=triple, 211=×1
