@@ -216,6 +216,7 @@ button:disabled { opacity: .55; cursor: wait; }
 .food-fraction { display: flex; align-items: center; gap: 8px; }
 .food-fraction input { min-width: 0; flex: 1; }
 .food-fraction span { color: #53667b; font-weight: 700; }
+.food-fraction output { flex: 1; min-width: 0; padding: 10px 9px; border: 1px solid #dce4ed; border-radius: 7px; background: #f3f6fa; text-align: right; font-variant-numeric: tabular-nums; }
 .food-view-field { max-width: 240px; }
 .food-steps { max-height: 360px; margin-top: 12px; }
 .food-recovery-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }

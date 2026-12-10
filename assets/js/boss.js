@@ -271,7 +271,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=1.1.0';
+    let url='../assets/js/boss-battle.js?v=1.2.1';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;

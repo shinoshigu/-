@@ -2,13 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const food = require('../assets/js/food-model.js');
 
-test('current progress and the observed next-level amount reduce the remaining EXP', () => {
+test('level requirement is fixed and current progress reduces remaining EXP', () => {
   const toNext = food.xpToNext(100);
-  const base = food.levelCost(100, 0, toNext, 102);
-  const partlyLeveled = food.levelCost(100, 250, toNext + 10, 102);
-  assert.equal(partlyLeveled.exp, base.exp - 240);
-  assert.equal(partlyLeveled.steps[0].cost, toNext - 240);
-  assert.equal(food.levelCost(100, 0, toNext, 100).exp, 0);
+  const base = food.levelCost(100, 0, 102);
+  const partlyLeveled = food.levelCost(100, 250, 102);
+  assert.equal(partlyLeveled.exp, base.exp - 250);
+  assert.equal(partlyLeveled.steps[0].cost, toNext - 250);
+  assert.equal(partlyLeveled.steps.at(-1).runningExp, partlyLeveled.exp);
+  assert.equal(partlyLeveled.steps.at(-1).runningCandies, food.candiesNeeded(partlyLeveled.exp).candies);
+  assert.equal(food.levelCost(100, 0, 100).exp, 0);
 });
 
 test('Lv150 recovery matches the supplied game confirmation', () => {

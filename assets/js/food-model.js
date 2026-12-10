@@ -13,11 +13,17 @@
   function xpToNext(level) {
     return level < MAX_LEVEL ? cumulative[level] - cumulative[level - 1] : 0;
   }
-  function levelCost(from, progress, currentNeed, to) {
+  function levelCost(from, progress, to) {
     if (to === from) return { exp: 0, steps: [] };
-    const steps = [{ level: from, cost: currentNeed - progress }];
+    const steps = [{ level: from, cost: xpToNext(from) - progress }];
     for (let level = from + 1; level < to; level++) steps.push({ level, cost: xpToNext(level) });
-    return { exp: steps.reduce((sum, step) => sum + step.cost, 0), steps };
+    let runningExp = 0;
+    for (const step of steps) {
+      runningExp += step.cost;
+      step.runningExp = runningExp;
+      step.runningCandies = Math.ceil(runningExp / CANDY_XP);
+    }
+    return { exp: runningExp, steps };
   }
   function candiesNeeded(exp) {
     const candies = Math.ceil(exp / CANDY_XP);
