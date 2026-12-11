@@ -87,7 +87,8 @@ test('タイプ・ゼロの図鑑値・凸と残HPによる攻撃補正', () => 
 test('特殊キャラと真のペアのステージHP・攻撃力が対応する虹キャラに連動する', () => {
   const groups = {
     40:['gomera'], 50:['kabochild','nyarowin','doppa'], 60:['awakenedNyarowin','charlotte'],
-    62:['kyonshina','mikon','ponja'], 64:['nyantaClaus'], 70:['yamata','lovril'], 71:['jk'], 72:['ayatsuritch'],
+    62:['kyonshina','mikon','ponja'], 64:['nyantaClaus'], 68:['winter'], 69:['santaW25'],
+    70:['yamata','lovril'], 71:['jk'], 72:['ayatsuritch'],
     73:['kubinight'], 76:['kingNidra'], 80:['typeZero'],
   };
   const catalog = structuredClone(data);
@@ -133,7 +134,7 @@ test('ステージ1で各カテゴリが所定の間隔で2撃目を出す', () 
 test('ニャンタクロースのLv1・0凸図鑑表示とボス戦の報酬特性', () => {
   const e = rules.CATALOG_BY_ID.nyantaClaus;
   const legends = rules.catalogEntries('legend').map(entry => entry.id);
-  assert.equal(legends.at(-1), e.id);
+  assert.ok(legends.includes(e.id));
   assert.equal(rules.savedCategory({category:'christmas',catalogId:e.id}), 'legend');
   assert.equal(rules.savedCategory({category:'christmas',catalogId:''}), 'legend');
   const [unit] = rules.resolveParty([{catalogId:e.id, category:e.category, level:1, limitBreak:0}]);
@@ -149,6 +150,36 @@ test('ニャンタクロースのLv1・0凸図鑑表示とボス戦の報酬特�
   assert.equal(row.attack,2*boss.baseAttack(64));
   assert.equal(row.attack,row.expected);
   assert.equal(row.trait,trait.trait);
+});
+
+test('新キャラ3体のLv1表示値、No.対応、共闘条件とツクヨミの通常戦特性', () => {
+  const expected = [
+    ['winter', 'legend', 68, '96.9M', '4.8M'],
+    ['santaW25', 'legend', 69, '116.2M', '5.8M'],
+    ['tsukuyomi', 'boss', 81, '1B', '51.8M'],
+  ];
+  const boss = require('../assets/js/boss-model.js');
+  for (const [id, category, no, hp, attack] of expected) {
+    const entry = rules.CATALOG_BY_ID[id];
+    assert.equal(entry.category, category);
+    assert.equal(boss.equivalents[id], no);
+    const [unit] = rules.resolveParty([{catalogId:id, category, level:1, mutation:'normal', limitBreak:0}]);
+    assert.equal(rules.formatStat(unit.hp,'bag'), hp);
+    assert.equal(rules.formatStat(unit.power,'bag'), attack);
+    assert.ok(boss.resolveParty([{catalogId:id,level:1,mutation:'normal'}],rules)[0].attack>0);
+  }
+  const trio=['nyantaClaus','winter','santaW25'].map(id=>({catalogId:id,category:'legend',level:1}));
+  assert.deepEqual(rules.resolveParty(trio).map(row=>row.trueTrio),[false,false,false]);
+  assert.deepEqual(rules.resolveParty(trio,'boss').map(row=>row.trueTrio),[true,true,true]);
+  assert.deepEqual(rules.resolveParty(trio.slice(0,2),'boss').map(row=>row.trueTrio),[false,false]);
+  assert.deepEqual(boss.raidParty(trio,rules,0).map(row=>row.trueTrio),[true,true,true]);
+  const tsukuyomi={power:10,trait:'tsukuyomi'};
+  assert.equal(simulation.targetAttackPower(tsukuyomi,50,100),30);
+  assert.equal(simulation.targetAttackPower(tsukuyomi,50.01,100),10);
+  assert.equal(simulation.targetAttackPower(tsukuyomi,50,100,'boss'),10);
+  const party=[{power:30,hp:1e6,type:'boss',character:'tsukuyomi'}];
+  assert.equal(simulation.estimate(1,party,1,1).kills,3);
+  assert.equal(simulation.estimate(1,party,1,1,0,'boss').kills,1);
 });
 
 test('餌は46から計上し、討伐数ゼロでも順位計算が完了する', () => {

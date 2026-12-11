@@ -45,6 +45,12 @@ function createMoncolleSimulation(rules) {
     }
     return ally.power;
   }
+  function targetAttackPower(ally, enemyHp, enemyMaxHp, enemyType = 'normal') {
+    const power = attackPower(ally);
+    return enemyType === 'normal' && ally.trait === 'tsukuyomi' &&
+      enemyHp <= enemyMaxHp * CHARACTERS.tsukuyomi.hpThreshold
+      ? power * CHARACTERS.tsukuyomi.damage : power;
+  }
   function uniqueActiveCharacters(chars) {
     return new Set(chars.filter(c => Number(c.power) > 0 && c.character !== 'none').map(c => c.character));
   }
@@ -152,14 +158,15 @@ function createMoncolleSimulation(rules) {
           add(time + MODEL.acquireDelay, 0, event.id, ally.token);
           continue;
         }
-        const targets = ally.trait === 'multi'
+        const tsukuyomiStage = ally.trait === 'tsukuyomi' && enemyType === 'normal';
+        const targets = ally.trait === 'multi' || tsukuyomiStage
           ? enemies.map((enemy, index) => index).filter(index => enemies[index].alive)
               .sort((a, b) => Math.abs(enemies[a].pos - ally.pos) - Math.abs(enemies[b].pos - ally.pos))
-              .slice(0, CHARACTERS.kubinight.targets)
+              .slice(0, tsukuyomiStage ? CHARACTERS.tsukuyomi.targets : CHARACTERS.kubinight.targets)
           : [nearest(enemies, ally.pos)];
         for (const index of targets) {
           const enemy = enemies[index];
-          let damage = attackPower(ally);
+          let damage = targetAttackPower(ally, enemy.hp, H, enemyType);
           if (ally.jkFirstStrike && !enemy.jkHitBy.has(event.id)) {
             damage *= CHARACTERS.jk.firstStrike;
             enemy.jkHitBy.add(event.id);
@@ -317,7 +324,7 @@ function createMoncolleSimulation(rules) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower };
+  return { rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;

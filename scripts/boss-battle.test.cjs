@@ -4,12 +4,22 @@ const B = require('../assets/js/boss-battle.js');
 const M = require('../assets/js/boss-model.js');
 const rules = require('../assets/js/characters.js')(require('../assets/data/characters.json'));
 const unit = (hp=100,attack=1,trait='none',team=0,evade=0) => ({hp,attack,trait,team,evade});
-const traits = {orochiChance:.5,kingChance:.3,kingFactor:1.5,lowThreshold:.5,lowFactor:2,jkDodge:.05,healFraction:.05,healInterval:30};
+const traits = {orochiChance:.5,kingChance:.3,kingFactor:1.5,lowThreshold:.5,lowFactor:2,jkDodge:.05,healFraction:.05,healInterval:30,tsukuyomiLifeSteal:.01};
 const flags = {traits:true,evasion:true,death:true,heal:true,specialDodge:true};
 const input = units => ({units,traits,flags,otherDps:0,dice:1,allyDice:[1],rollPeriod:10,specialFactor:2,trials:100,seed:196});
 const fight = (units,hp,damage,extra={},rng=()=>.8,cap=3600) =>
   B.simulate({...input(units),...extra},{hp,damage},extra.dice??1,rng,{...B.config,cap});
 const slot = (catalogId,level=1,mutation='normal',limitBreak=0) => ({catalogId,level,mutation,limitBreak});
+
+test('ツクヨミはボス戦で与ダメージの1%を自身だけ回復する',()=>{
+  const unitWithTrait=unit(100,10,'tsukuyomi');
+  const base=fight([unit(100,10)],1e6,20,{},()=>1,8);
+  const healed=fight([unitWithTrait],1e6,20,{},()=>1,8);
+  assert.equal(base.remainingHp[0],80);
+  assert.ok(Math.abs(healed.remainingHp[0]-80.1)<1e-9);
+  const disabled=fight([unitWithTrait],1e6,20,{flags:{...flags,heal:false}},()=>1,8);
+  assert.equal(disabled.remainingHp[0],80);
+});
 
 test('全216通りの出目、平均倍率、難易度別の通常・SP',()=>{
   const counts=new Map();

@@ -49,6 +49,22 @@
       "goldTicketRate": 1.2,
       "rainbowTicketRate": 1.5
     },
+    "winter": {
+      "label": "ウィンター（ボス戦でニャンタクロース・サンタムW-25と共闘すると3体の真の力が解放。上昇量は未確認）",
+      "trait": "trio"
+    },
+    "santaW25": {
+      "label": "サンタムW-25（ボス戦でニャンタクロース・ウィンターと共闘すると3体の真の力が解放。上昇量は未確認）",
+      "trait": "trio"
+    },
+    "tsukuyomi": {
+      "label": "ツクヨミ（通常戦は3体同時攻撃・HP半分以下の敵に3倍ダメージ／ボス戦は与ダメージの1%を自己回復）",
+      "trait": "tsukuyomi",
+      "targets": 3,
+      "hpThreshold": 0.5,
+      "damage": 3,
+      "bossLifeSteal": 0.01
+    },
     "nyarowin": {
       "label": "ニャロウィン（コイン+10%）",
       "trait": "coin"
@@ -849,6 +865,24 @@
       "character": "nyantaClaus"
     },
     {
+      "id": "winter",
+      "name": "ウィンター",
+      "nameEn": "Winter",
+      "category": "legend",
+      "availability": "クリスマス限定",
+      "drawDenominator": 300000,
+      "character": "winter"
+    },
+    {
+      "id": "santaW25",
+      "name": "サンタムW-25",
+      "nameEn": "Santa W-25",
+      "category": "legend",
+      "availability": "クリスマス限定",
+      "drawDenominator": 310000,
+      "character": "santaW25"
+    },
+    {
       "id": "gomera",
       "name": "ゴチャメラ",
       "category": "illusion",
@@ -894,6 +928,14 @@
       "category": "boss",
       "character": "typeZero",
       "nameEn": "Type-ZERO"
+    },
+    {
+      "id": "tsukuyomi",
+      "name": "ツクヨミ",
+      "nameEn": "Tsukuyomi",
+      "category": "boss",
+      "availability": "ボス報酬限定",
+      "character": "tsukuyomi"
     }
   ]
 }

@@ -88,7 +88,10 @@ function createBossBattle() {
             if (u.trait==='kingNidra' && rng()<traits.kingChance) power*=traits.kingFactor;
             if (u.trait==='lowHpAttack' && hp[i]<=u.hp*traits.lowThreshold) power*=traits.lowFactor;
           }
-          damage+=power*factors[u.team];
+          const dealt=power*factors[u.team];
+          if (flags.traits && flags.heal && u.trait==='tsukuyomi')
+            hp[i]=Math.min(u.hp,hp[i]+dealt*traits.tsukuyomiLifeSteal);
+          damage+=dealt;
         }
         bossHp-=damage;
         nextAlly+=limits.allyInterval;

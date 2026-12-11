@@ -3,8 +3,9 @@
   'use strict';
   const equivalents = Object.freeze({
     gomera:40, nyarowin:50, kabochild:50, doppa:50, awakenedNyarowin:60,
-    charlotte:60, kyonshina:62, mikon:62, ponja:62, nyantaClaus:64, yamata:70, lovril:70,
-    jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
+    charlotte:60, kyonshina:62, mikon:62, ponja:62, nyantaClaus:64, winter:68, santaW25:69,
+    yamata:70, lovril:70, jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
+    tsukuyomi:81,
   });
   const difficulties = [
     {name:'初級', en:'Beginner', hp:[147000,294000,441000,588000], estimated:[false,true,false,true], voteThreshold:2874},
@@ -50,6 +51,7 @@
     });
   }
   function raidParty(slots, rules, team, traitsEnabled=true) {
+    const trioActive=['nyantaClaus','winter','santaW25'].every(id=>slots.some(slot=>slot.catalogId===id));
     const pairCandidates = id => slots.flatMap((slot,i)=>slot.catalogId===id?[i]:[])
       .sort((a,b)=>{
         const score=i=>{
@@ -69,7 +71,7 @@
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
       const row = characterStats(entry,slot,traitsEnabled && paired.has(i),breaks);
       const trait = rules.CHARACTERS[entry?.character]?.trait || 'none';
-      return {...row, team, slot:i, trait, evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
+      return {...row, team, slot:i, trait, trueTrio:traitsEnabled&&trioActive&&['nyantaClaus','winter','santaW25'].includes(entry?.id), evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
     });
   }
   function totals(rows) {

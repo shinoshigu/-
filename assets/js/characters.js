@@ -27,7 +27,11 @@ function createMoncolleCharacters(data) {
     });
   }
   function rainbowStats(no) {
-    const base = normalStats.get(no);
+    // No.81 is the observed equivalent for Tsukuyomi; its normal card is not in the catalog yet.
+    const base = normalStats.get(no) || (no === 81 ? {
+      hp: growth.hp * growth.ratio ** (no - 1),
+      attack: growth.attack * growth.ratio ** (no - 1),
+    } : null);
     if (!base) throw new Error('対応する虹の図鑑番号を確認してください ' + no);
     const multiplier = MUTATIONS.normal.rainbow[1];
     return { hp:base.hp * multiplier, attack:base.attack * multiplier };
@@ -109,6 +113,8 @@ function createMoncolleCharacters(data) {
   }
   function resolveParty(chars, enemyType = 'normal') {
     const truePowerIndexes = pairedSlots(chars);
+    const trioActive = enemyType === 'boss' &&
+      ['nyantaClaus','winter','santaW25'].every(id=>chars.slice(0,BOSS_MODEL.charactersPerPlayer).some(c=>c.catalogId===id));
     return chars.map((c,index) => {
       const entry = CATALOG_BY_ID[c.catalogId];
       const levelMultiplier = levelGrowth(c.level);
@@ -119,7 +125,7 @@ function createMoncolleCharacters(data) {
         const limitMultiplier = limitBreakMultiplier(c);
         const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c)) : null;
         const power = raid?.attack ?? attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair);
-        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, bossDodge:bossDodgeRate(c) };
+        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive&&['nyantaClaus','winter','santaW25'].includes(entry.id), bossDodge:bossDodgeRate(c) };
       }
       if (Object.hasOwn(categories, c.category)) {
         return { power:0, hp:0, type:attackType(c.category), character:'none', name:'未選択', truePair:false, bossDodge:bossDodgeRate(c) };

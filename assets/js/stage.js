@@ -102,7 +102,7 @@ function initializeMoncolleStage(rules) {
     const description = trait.trait === 'victoryTickets'
       ? t('ボス戦勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',trait.goldTicketRate,trait.rainbowTicketRate)
       : t(trait.label);
-    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${description}`;
+    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力が発動（数値補正は未確認）'):''}`;
   }
   function updateDerivedRows() {
     const resolved = resolveParty(state.chars, state.enemyType);
@@ -475,9 +475,9 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '1.2.2', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '1.3.0', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v1.2.2-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v1.3.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());

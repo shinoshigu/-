@@ -53,6 +53,7 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
+    if (row.trueTrio) lines.push(tr('3体の真の力が発動（数値補正は未確認）','Three-member true power active (stat bonus unconfirmed)'));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
       part.textContent = line;
@@ -93,7 +94,8 @@ function buildJob(parties,other) {
     bosses:M.difficulties.map((_,i)=>({hp:hpValue(i),damage:B.enemyHit(i,state.highestDamage,state.stepDown)})),
     traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
-      lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage},
+      lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage,
+      tsukuyomiLifeSteal:traits.tsukuyomi.bossLifeSteal},
     otherDps:other,allyDice:Array(state.players-1).fill('random'),
     rollTargets:parties.map((rows,i)=>rows.some(row=>row.attack>0 && row.hp>0)?state.rollTargets[i]:null),
     hitRolls:state.hitRolls.slice(0,parties.length),
@@ -271,7 +273,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=1.2.2';
+    let url='../assets/js/boss-battle.js?v=1.3.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
