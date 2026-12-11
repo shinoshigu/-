@@ -15,6 +15,10 @@
   ];
   const attackInterval = 2;
   const pairedRainbowNo = 72;
+  const trioEquivalents = Object.freeze({nyantaClaus:78, winter:79, santaW25:80});
+  function hasTrueTrio(slots) {
+    return Object.keys(trioEquivalents).every(id => slots.some(slot => slot.catalogId === id));
+  }
   const diceMultipliers = [1, 1.4, 1.8, 2.2, 2.6, 3];
   const bounded = (value,min,max) => Math.max(min,Math.min(max,Math.round(Number(value)||min)));
   function baseAttack(number) {
@@ -25,9 +29,10 @@
     const lv = bounded(level,1,150);
     return lv <= 100 ? 1 + (lv-1)/99 : lv/50;
   }
-  function characterStats(entry, slot, paired, limitBreak) {
+  function characterStats(entry, slot, paired, limitBreak, trioActive = false) {
     if (!entry) return {hp:0, attack:0, expected:0, paired:false};
     let number = entry.category === 'normal' ? entry.no : paired ? pairedRainbowNo : equivalents[entry.id];
+    if (trioActive && Object.hasOwn(trioEquivalents, entry.id)) number = trioEquivalents[entry.id];
     if (entry.category === 'illusion') number += ({dark:1, awakened:2}[slot.mutation] || 0);
     if (!Number.isFinite(number)) return {hp:0, attack:0, expected:0, paired:false, unsupported:true};
 
@@ -44,14 +49,15 @@
   }
   function resolveParty(chars, rules) {
     const paired = rules.pairedSlots(chars);
+    const trioActive = hasTrueTrio(chars.slice(0, rules.BOSS_MODEL.charactersPerPlayer));
     return chars.map((slot, i) => {
       const entry = rules.CATALOG_BY_ID[slot.catalogId];
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
-      return characterStats(entry,slot,paired.has(i),breaks);
+      return characterStats(entry,slot,paired.has(i),breaks,trioActive);
     });
   }
   function raidParty(slots, rules, team, traitsEnabled=true) {
-    const trioActive=['nyantaClaus','winter','santaW25'].every(id=>slots.some(slot=>slot.catalogId===id));
+    const trioActive = traitsEnabled && hasTrueTrio(slots);
     const pairCandidates = id => slots.flatMap((slot,i)=>slot.catalogId===id?[i]:[])
       .sort((a,b)=>{
         const score=i=>{
@@ -69,9 +75,9 @@
     return slots.map((slot,i) => {
       const entry = rules.CATALOG_BY_ID[slot.catalogId];
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
-      const row = characterStats(entry,slot,traitsEnabled && paired.has(i),breaks);
+      const row = characterStats(entry,slot,traitsEnabled && paired.has(i),breaks,trioActive);
       const trait = rules.CHARACTERS[entry?.character]?.trait || 'none';
-      return {...row, team, slot:i, trait, trueTrio:traitsEnabled&&trioActive&&['nyantaClaus','winter','santaW25'].includes(entry?.id), evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
+      return {...row, team, slot:i, trait, trueTrio:trioActive && Object.hasOwn(trioEquivalents, entry?.id), evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
     });
   }
   function totals(rows) {
@@ -89,7 +95,7 @@
     const attacks = Math.ceil(hp/damage);
     return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
   }
-  const api = {equivalents, pairedRainbowNo, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
+  const api = {equivalents, pairedRainbowNo, trioEquivalents, hasTrueTrio, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   else root.moncolleBossModel=api;
 })(typeof globalThis==='object' ? globalThis : this);

@@ -53,7 +53,7 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
-    if (row.trueTrio) lines.push(tr('3体の真の力が発動（数値補正は未確認）','Three-member true power active (stat bonus unconfirmed)'));
+    if (row.trueTrio) lines.push(t('3体の真の力：虹No.{0}相当（暫定）', M.trioEquivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
       part.textContent = line;
@@ -273,7 +273,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=1.3.0';
+    let url='../assets/js/boss-battle.js?v=1.4.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;

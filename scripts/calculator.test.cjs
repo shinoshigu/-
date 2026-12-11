@@ -182,6 +182,23 @@ test('新キャラ3体のLv1表示値、No.対応、共闘条件とツクヨミ�
   assert.equal(simulation.estimate(1,party,1,1,0,'boss').kills,1);
 });
 
+test('3体共闘のボスHPと攻撃力は画像の推定Lv・凸で一致する', () => {
+  const boss = require('../assets/js/boss-model.js');
+  const trio = [
+    {catalogId:'nyantaClaus', level:150, limitBreak:10},
+    {catalogId:'santaW25', level:95, limitBreak:0},
+    {catalogId:'winter', level:91, limitBreak:0},
+  ].map(slot => ({...slot, category:'legend'}));
+  const expected = [[10855,121353], [7798,66230], [7261,63310]];
+  const stats = rows => rows.map(row => [Math.round(row.attack ?? row.power), Math.round(row.hp)]);
+  assert.deepEqual(stats(boss.raidParty(trio, rules, 0)), expected);
+  assert.deepEqual(stats(rules.resolveParty(trio, 'boss')), expected);
+  const inactive = stats(boss.raidParty(trio, rules, 0, false));
+  assert.notDeepEqual(inactive, expected);
+  assert.deepEqual(stats(boss.raidParty(trio.slice(0, 2), rules, 0)), inactive.slice(0, 2));
+  assert.deepEqual(stats(rules.resolveParty(trio)).slice(0,2), stats(rules.resolveParty(trio.slice(0,2))));
+});
+
 test('餌は46から計上し、討伐数ゼロでも順位計算が完了する', () => {
   const rates = simulation.foodRates(party, 25);
   const stages = [{ stage: 45, kills: 1 }, { stage: 46, kills: 1 }];

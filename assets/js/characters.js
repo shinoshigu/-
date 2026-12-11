@@ -114,7 +114,7 @@ function createMoncolleCharacters(data) {
   function resolveParty(chars, enemyType = 'normal') {
     const truePowerIndexes = pairedSlots(chars);
     const trioActive = enemyType === 'boss' &&
-      ['nyantaClaus','winter','santaW25'].every(id=>chars.slice(0,BOSS_MODEL.charactersPerPlayer).some(c=>c.catalogId===id));
+      bossRules.hasTrueTrio(chars.slice(0, BOSS_MODEL.charactersPerPlayer));
     return chars.map((c,index) => {
       const entry = CATALOG_BY_ID[c.catalogId];
       const levelMultiplier = levelGrowth(c.level);
@@ -123,9 +123,9 @@ function createMoncolleCharacters(data) {
         const baseHp = truePair ? rainbowStats(bossRules.pairedRainbowNo).hp : entry.hp;
         const growthMultiplier = levelMultiplier * mutationMultiplier(c);
         const limitMultiplier = limitBreakMultiplier(c);
-        const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c)) : null;
+        const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c),trioActive) : null;
         const power = raid?.attack ?? attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair);
-        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive&&['nyantaClaus','winter','santaW25'].includes(entry.id), bossDodge:bossDodgeRate(c) };
+        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive && Object.hasOwn(bossRules.trioEquivalents, entry.id), bossDodge:bossDodgeRate(c) };
       }
       if (Object.hasOwn(categories, c.category)) {
         return { power:0, hp:0, type:attackType(c.category), character:'none', name:'未選択', truePair:false, bossDodge:bossDodgeRate(c) };
