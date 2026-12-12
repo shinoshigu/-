@@ -199,6 +199,18 @@ test('3体共闘のボスHPと攻撃力は画像の推定Lv・凸で一致する
   assert.deepEqual(stats(rules.resolveParty(trio)).slice(0,2), stats(rules.resolveParty(trio.slice(0,2))));
 });
 
+test('ステージ編成でツクヨミの直下を確保し、7枠目からは2枠確保できない', () => {
+  const {stagePartyLayout} = require('../assets/js/stage.js');
+  const chars = ['tsukuyomi','tsukuyomi','tsukuyomi','n80','tsukuyomi','n80','tsukuyomi']
+    .map(catalogId => ({catalogId}));
+  const {reserved, overflow} = stagePartyLayout(chars);
+  assert.deepEqual([...reserved], [1,3,5]);
+  assert.deepEqual([...overflow], [6]);
+  chars[0] = {catalogId:'n80'};
+  chars[1] = {category:'manual', manualCharacter:'tsukuyomi'};
+  assert.deepEqual([...stagePartyLayout(chars).reserved], [2,5]);
+});
+
 test('餌は46から計上し、討伐数ゼロでも順位計算が完了する', () => {
   const rates = simulation.foodRates(party, 25);
   const stages = [{ stage: 45, kills: 1 }, { stage: 46, kills: 1 }];

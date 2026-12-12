@@ -1423,8 +1423,12 @@ function initializeMoncolleImageImport(api) {
     const items = recognized.map(item => readyToApply(item) ? item : {catalogId:''});
     const count = items.filter(item => item.catalogId).length;
     if (!count) return;
-    api.applyImportedParty(items);
-    setStatus('選択済みの{0}体を元の枠に反映しました。{1}', count, count < 7 ? '要確認の枠は元の編成のままです。' : '');
+    const {applied, skipped} = api.applyImportedParty(items);
+    if (skipped) {
+      setStatus('{0}体を反映しました。ツクヨミの2枠ルールにより{1}体は反映できませんでした。', applied, skipped);
+    } else {
+      setStatus('選択済みの{0}体を元の枠に反映しました。{1}', applied, applied < 7 ? '要確認の枠は元の編成のままです。' : '');
+    }
   });
 
   window.addEventListener('pagehide', () => {

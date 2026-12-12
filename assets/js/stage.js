@@ -1,3 +1,21 @@
+const stagePartySize = 7;
+
+function stageSlotCost(character) {
+  const id = character.category === 'manual' ? character.manualCharacter : character.catalogId;
+  return id === 'tsukuyomi' ? 2 : 1;
+}
+
+function stagePartyLayout(chars) {
+  const reserved = new Set();
+  const overflow = new Set();
+  for (let index = 0; index < chars.length; index++) {
+    if (reserved.has(index) || stageSlotCost(chars[index]) === 1) continue;
+    if (index + 1 >= stagePartySize) overflow.add(index);
+    else reserved.add(index + 1);
+  }
+  return { reserved, overflow };
+}
+
 function initializeMoncolleStage(rules) {
   'use strict';
   const { t } = moncolleLocale;
@@ -25,7 +43,7 @@ function initializeMoncolleStage(rules) {
     manualName:'', manualAttack:'0', manualAttackUnit:'M', manualHp:'0', manualHpUnit:'M', manualType:'normal', manualCharacter:'none',
   });
   const emptyState = () => ({
-    chars: Array.from({ length: 7 }, emptyChar),
+    chars: Array.from({ length: stagePartySize }, emptyChar),
     rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
   });
 
@@ -62,7 +80,7 @@ function initializeMoncolleStage(rules) {
   }
 
   function validate(obj) {
-    if (!obj || !Array.isArray(obj.chars) || obj.chars.length !== 7) throw Error(t('編成データが不正です'));
+    if (!obj || !Array.isArray(obj.chars) || obj.chars.length !== stagePartySize) throw Error(t('編成データが不正です'));
     const chars = obj.chars.map(normalizeChar);
     const savedSkill = Number(obj.skill);
     const savedPremiumRate = Number(obj.premiumRate);
@@ -85,8 +103,12 @@ function initializeMoncolleStage(rules) {
 
   const $ = id => document.getElementById(id);
   const charsEl = $('chars');
-  const characterOptions = () => Object.entries(CHARACTERS).map(([id,c]) => `<option value="${id}">${t(c.label)}</option>`).join('');
-  const closeCatalog = initializeCatalogPicker(charsEl, catalogEntries, catalogLabel, i => state.chars[i], (i,entry) => {
+  const fitsAt = (id, index) => id !== 'tsukuyomi' || index < stagePartySize - 1;
+  const choicesAt = (category, index) => catalogEntries(category).filter(entry => fitsAt(entry.id, index));
+  const characterOptions = index => Object.entries(CHARACTERS).filter(([id]) =>
+    fitsAt(id, index) || state.chars[index].manualCharacter === id
+  ).map(([id,c]) => `<option value="${id}">${t(c.label)}</option>`).join('');
+  const closeCatalog = initializeCatalogPicker(charsEl, choicesAt, catalogLabel, i => state.chars[i], (i,entry) => {
     state.chars[i].catalogId = entry.id;
     updateDerivedRows();
     save();
@@ -104,13 +126,27 @@ function initializeMoncolleStage(rules) {
       : t(trait.label);
     return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
   }
+  function resolveStageParty({reserved, overflow} = stagePartyLayout(state.chars)) {
+    const active = state.chars.map((character, index) =>
+      reserved.has(index) || overflow.has(index) ? emptyChar() : character);
+    return resolveParty(active, state.enemyType);
+  }
   function updateDerivedRows() {
-    const resolved = resolveParty(state.chars, state.enemyType);
-    charsEl.querySelectorAll('[data-derived]').forEach(el => { el.innerHTML = derivedHtml(resolved[Number(el.dataset.derived)]); });
+    const layout = stagePartyLayout(state.chars);
+    const resolved = resolveStageParty(layout);
+    for (const [index, row] of Array.from(charsEl.children).entries()) {
+      row.hidden = layout.reserved.has(index);
+      if (row.hidden) continue;
+      const derived = row.querySelector('[data-derived]');
+      if (layout.overflow.has(index)) {
+        derived.textContent = t('ツクヨミを入れるには連続した2枠が必要です。');
+      } else {
+        derived.innerHTML = derivedHtml(resolved[index]);
+      }
+    }
   }
   function renderCharacterRows() {
     closeCatalog();
-    const resolved = resolveParty(state.chars, state.enemyType);
     charsEl.innerHTML = state.chars.map((c,i) => {
       const entries = catalogEntries(c.category);
       const entry = CATALOG_BY_ID[c.catalogId];
@@ -132,18 +168,18 @@ function initializeMoncolleStage(rules) {
         <input type="number" min="0" step="any" value="${escapeAttribute(c.manualHp)}" placeholder="Lv1 HP" aria-label="${t('キャラ{0}のLv1 HP', i+1)}" data-i="${i}" data-k="manualHp">
         <select aria-label="${t('キャラ{0}のHP単位', i+1)}" data-i="${i}" data-k="manualHpUnit">${Object.keys(UNITS).map(u=>`<option ${c.manualHpUnit===u?'selected':''}>${u}</option>`).join('')}</select>
         <select aria-label="${t('キャラ{0}の攻撃間隔', i+1)}" data-i="${i}" data-k="manualType">${Object.entries(ATTACK_PERIODS).map(([type, seconds]) => `<option value="${type}" ${c.manualType===type?'selected':''}>${t('{0}（{1}秒）', t(type==='legend'?'伝説・幻':CATEGORY_LABELS[type]), seconds)}</option>`).join('')}</select>
-        <select aria-label="${t('キャラ{0}の手動特性', i+1)}" data-i="${i}" data-k="manualCharacter">${characterOptions().replace(`value="${c.manualCharacter}"`,`value="${c.manualCharacter}" selected`)}</select>
+        <select aria-label="${t('キャラ{0}の手動特性', i+1)}" data-i="${i}" data-k="manualCharacter">${characterOptions(i).replace(`value="${c.manualCharacter}"`,`value="${c.manualCharacter}" selected`)}</select>
       </div>` : '';
-      const r = resolved[i];
       return `<div class="char">
         <span class="name">${t('キャラ{0}', i+1)}</span>
         <select aria-label="${t('キャラ{0}のカテゴリ', i+1)}" data-i="${i}" data-k="category">${Object.entries(CATEGORY_LABELS).map(([category, label]) => `<option value="${category}" ${c.category===category?'selected':''}>${t(label)}</option>`).join('')}<option value="manual" ${c.category==='manual'?'selected':''}>${t('手動')}</option></select>
         ${catalogField}${mutationField}
         ${growthFields}
-        <div class="derived" data-derived="${i}">${derivedHtml(r)}</div>
+        <div class="derived" data-derived="${i}"></div>
         ${manualFields}
       </div>`;
     }).join('');
+    updateDerivedRows();
   }
 
   function renderInputs() {
@@ -252,7 +288,7 @@ function initializeMoncolleStage(rules) {
     setBusy(true);
     const r = Number(state.rebirth), skill = Number(state.skill);
     const premiumInput = Number(state.premiumRate);
-    const party = resolveParty(state.chars, state.enemyType);
+    const party = resolveStageParty();
     const hasPower = party.some(c => Number(c.power) > 0);
     const premiumValid = Number.isFinite(premiumInput) && premiumInput >= 0 && premiumInput <= 25;
     const skillValid = Number.isFinite(skill) && skill >= 1 && skill <= 4.75;
@@ -358,7 +394,7 @@ function initializeMoncolleStage(rules) {
     if (el.dataset.role === 'catalog') {
       const index = Number(el.dataset.i);
       const c = state.chars[index];
-      const entries = catalogEntries(c.category);
+      const entries = choicesAt(c.category, index);
       const query = el.value.trim().toLocaleLowerCase('ja-JP');
       const exact = entries.find(entry => matchesName(entry, query));
       if (exact) {
@@ -402,7 +438,7 @@ function initializeMoncolleStage(rules) {
     const index = Number(el.dataset.i);
     const c = state.chars[index];
     if (el.dataset.role === 'catalog') {
-      const entries = catalogEntries(c.category);
+      const entries = choicesAt(c.category, index);
       const query = el.value.trim().toLocaleLowerCase('ja-JP');
       const exact = entries.find(entry => matchesName(entry, query));
       const partial = entries.filter(entry => [catalogLabel(entry), entry.name, entry.nameEn].some(value => value?.toLowerCase().includes(query)));
@@ -475,9 +511,9 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '1.4.1', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '1.5.0', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v1.4.1-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v1.5.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -507,10 +543,15 @@ function initializeMoncolleStage(rules) {
       Object.entries(values).map(([id, [label, multiplier]]) => ({ id, label, multiplier })),
     ])),
     applyImportedParty(items) {
-      if (!Array.isArray(items)) return;
-      items.slice(0, 7).forEach((item, index) => {
+      if (!Array.isArray(items)) return { applied: 0, skipped: 0 };
+      let applied = 0, skipped = 0;
+      items.slice(0, stagePartySize).forEach((item, index) => {
         const entry = CATALOG_BY_ID[item.catalogId];
         if (!entry) return;
+        if (!fitsAt(entry.id, index) || stagePartyLayout(state.chars).reserved.has(index)) {
+          skipped++;
+          return;
+        }
         const next = emptyChar();
         next.category = entry.category;
         next.catalogId = entry.id;
@@ -521,9 +562,11 @@ function initializeMoncolleStage(rules) {
         next.mutation = Object.hasOwn(MUTATIONS[entry.category] || {}, item.mutation) ? item.mutation : 'normal';
         next.manualType = entry.type;
         state.chars[index] = next;
+        applied++;
       });
       renderInputs();
       save();
+      return { applied, skipped };
     },
   };
 
@@ -537,3 +580,5 @@ function initializeMoncolleStage(rules) {
   renderInputs();
   scheduleCompute();
 }
+
+if (typeof module === 'object' && module.exports) module.exports = { stagePartyLayout };

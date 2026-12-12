@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v1.4.1</title>
-  <script defer src="./assets/js/locale.js?v=1.4.1"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=1.4.1">
+  <title>ステージ戦計算機 v1.5.0</title>
+  <script defer src="./assets/js/locale.js?v=1.5.0"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=1.5.0">
 </head>
 <body>
 <main class="wrap">
@@ -17,12 +17,12 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v1.4.1</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v1.5.0</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
   <section class="panel">
-    <h2>7キャラの編成</h2>
+    <h2>7枠の編成</h2>
     <p id="startup-status" role="status">キャラデータを読み込み中…</p>
     <div class="image-import-box">
       <h3>編成画像から入力</h3>
@@ -64,6 +64,7 @@
       </div>
     </div>
 
+    <p class="muted">ツクヨミは2枠使います。選ぶと直下の入力欄が隠れます。</p>
     <div class="chars" id="chars"></div>
     <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
   </section>
@@ -177,7 +178,7 @@
     <h2>はじめて使う方へ</h2>
     <p class="muted">画像認識には外部サービスを使用する場合があります。送信された画像は外部サービスの品質改善に利用される場合があります。個人情報を含む画像の使用はお控えください。</p>
     <ol class="quick-guide">
-      <li>持っている7体を、上から順に選びます。</li>
+      <li>使うキャラを、7枠以内で上から順に選びます。</li>
       <li>リバース数・ジェムスキル倍率・餌の設定を入力します。</li>
       <li>計算結果とランキングから、目的に合うステージを確認します。</li>
     </ol>
@@ -185,18 +186,18 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=1.4.1" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=1.4.1"></script>
-<script src="./assets/js/characters.js?v=1.4.1" defer></script>
-<script src="./assets/js/simulation.js?v=1.4.1" defer></script>
-<script src="./assets/js/stage.js?v=1.4.1" defer></script>
-<script src="./assets/js/level-label.js?v=1.4.1" defer></script>
-<script src="./assets/js/card-row.js?v=1.4.1" defer></script>
-<script src="./assets/js/small-labels.js?v=1.4.1" defer></script>
-<script src="./assets/js/party-consensus.js?v=1.4.1" defer></script>
-<script src="./assets/js/gemini-config.js?v=1.4.1" defer></script>
-<script src="./assets/js/gemini-import.js?v=1.4.1" defer></script>
-<script src="./assets/js/image-import.js?v=1.4.1" defer></script>
-<script src="./assets/js/startup.js?v=1.4.1" defer></script>
+<script src="./assets/js/boss-model.js?v=1.5.0" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=1.5.0"></script>
+<script src="./assets/js/characters.js?v=1.5.0" defer></script>
+<script src="./assets/js/simulation.js?v=1.5.0" defer></script>
+<script src="./assets/js/stage.js?v=1.5.0" defer></script>
+<script src="./assets/js/level-label.js?v=1.5.0" defer></script>
+<script src="./assets/js/card-row.js?v=1.5.0" defer></script>
+<script src="./assets/js/small-labels.js?v=1.5.0" defer></script>
+<script src="./assets/js/party-consensus.js?v=1.5.0" defer></script>
+<script src="./assets/js/gemini-config.js?v=1.5.0" defer></script>
+<script src="./assets/js/gemini-import.js?v=1.5.0" defer></script>
+<script src="./assets/js/image-import.js?v=1.5.0" defer></script>
+<script src="./assets/js/startup.js?v=1.5.0" defer></script>
 </body>
 </html>

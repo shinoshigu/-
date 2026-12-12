@@ -6,8 +6,9 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
   const normalized = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
 
   function choices(field, query) {
-    const slot = getSlot(Number(field.dataset.i));
-    const source = entriesFor(slot.category);
+    const index = Number(field.dataset.i);
+    const slot = getSlot(index);
+    const source = entriesFor(slot.category, index);
     const term = normalized(query);
     let result = source;
     if (term) {
