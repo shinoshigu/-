@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v1.5.0</title>
-  <script defer src="./assets/js/locale.js?v=1.5.0"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=1.5.0">
+  <title>ステージ戦計算機 v1.6.0</title>
+  <script defer src="./assets/js/locale.js?v=1.6.0"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=1.6.0">
 </head>
 <body>
 <main class="wrap">
@@ -17,7 +17,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v1.5.0</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v1.6.0</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -41,7 +41,7 @@
         </div>
         <button class="primary" id="partyImageAnalyze" type="button" disabled>画像を解析</button>
       </div>
-      <p class="image-recommend">編成7体が横一列に写った切り取り画像がおすすめです。バッグ全体も自動で切り取れます。解析後、候補とLv・凸・変異を確認して編成に反映してください。</p>
+      <p class="image-recommend">編成が横一列に写った画像がおすすめです。解析結果は下の編成に直接反映されます。</p>
       <div id="partyImageWorkspace" hidden>
         <canvas class="image-preview" id="partyImagePreview" aria-label="解析する編成部分のプレビュー"></canvas>
         <div class="image-crop-actions"><button id="partyAutoCrop" type="button">編成部分を自動検出</button></div>
@@ -55,12 +55,6 @@
           </div>
         </details>
         <p class="image-status" id="partyImageStatus" role="status"></p>
-        <div id="partyImageResults" hidden>
-          <div class="image-results" id="partyImageResultRows"></div>
-          <div class="image-result-actions">
-            <button class="primary" id="partyImageApply" type="button">選択済みのキャラを編成に反映</button>
-          </div>
-        </div>
       </div>
     </div>
 
@@ -186,18 +180,18 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=1.5.0" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=1.5.0"></script>
-<script src="./assets/js/characters.js?v=1.5.0" defer></script>
-<script src="./assets/js/simulation.js?v=1.5.0" defer></script>
-<script src="./assets/js/stage.js?v=1.5.0" defer></script>
-<script src="./assets/js/level-label.js?v=1.5.0" defer></script>
-<script src="./assets/js/card-row.js?v=1.5.0" defer></script>
-<script src="./assets/js/small-labels.js?v=1.5.0" defer></script>
-<script src="./assets/js/party-consensus.js?v=1.5.0" defer></script>
-<script src="./assets/js/gemini-config.js?v=1.5.0" defer></script>
-<script src="./assets/js/gemini-import.js?v=1.5.0" defer></script>
-<script src="./assets/js/image-import.js?v=1.5.0" defer></script>
-<script src="./assets/js/startup.js?v=1.5.0" defer></script>
+<script src="./assets/js/boss-model.js?v=1.6.0" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=1.6.0"></script>
+<script src="./assets/js/characters.js?v=1.6.0" defer></script>
+<script src="./assets/js/simulation.js?v=1.6.0" defer></script>
+<script src="./assets/js/stage.js?v=1.6.0" defer></script>
+<script src="./assets/js/level-label.js?v=1.6.0" defer></script>
+<script src="./assets/js/card-row.js?v=1.6.0" defer></script>
+<script src="./assets/js/small-labels.js?v=1.6.0" defer></script>
+<script src="./assets/js/party-consensus.js?v=1.6.0" defer></script>
+<script src="./assets/js/gemini-config.js?v=1.6.0" defer></script>
+<script src="./assets/js/gemini-import.js?v=1.6.0" defer></script>
+<script src="./assets/js/image-import.js?v=1.6.0" defer></script>
+<script src="./assets/js/startup.js?v=1.6.0" defer></script>
 </body>
 </html>

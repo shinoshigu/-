@@ -96,6 +96,7 @@ function initializeMoncolleStage(rules) {
   }
 
   let state = emptyState();
+  let imageReviews = [];
   try {
     const stored = localStorage.getItem(STORAGE) || localStorage.getItem(PREVIOUS_STORAGE) || OLD_STORAGES.map(key => localStorage.getItem(key)).find(Boolean);
     if (stored) state = validate(JSON.parse(stored));
@@ -110,6 +111,7 @@ function initializeMoncolleStage(rules) {
   ).map(([id,c]) => `<option value="${id}">${t(c.label)}</option>`).join('');
   const closeCatalog = initializeCatalogPicker(charsEl, choicesAt, catalogLabel, i => state.chars[i], (i,entry) => {
     state.chars[i].catalogId = entry.id;
+    imageReviews[i] = undefined;
     updateDerivedRows();
     save();
   });
@@ -143,6 +145,18 @@ function initializeMoncolleStage(rules) {
       } else {
         derived.innerHTML = derivedHtml(resolved[index]);
       }
+      const note = row.querySelector('[data-image-review]');
+      const review = imageReviews[index];
+      note.hidden = !review;
+      if (!review) continue;
+      const candidates = review.candidateIds.map(id => CATALOG_BY_ID[id]).filter(Boolean).map(catalogLabel);
+      const details = [
+        review.missing.length && review.missing.map(field => t(field)).join(' / '),
+        review.needsReview && t('攻撃力または変異を確認してください'),
+        candidates.length && t('候補 {0}', candidates.join(' / ')),
+        review.attackLabel && t('読取攻撃力 {0}', review.attackLabel),
+      ].filter(Boolean);
+      note.textContent = t('画像の要確認：{0}', details.join('｜'));
     }
   }
   function renderCharacterRows() {
@@ -177,6 +191,7 @@ function initializeMoncolleStage(rules) {
         ${growthFields}
         <div class="derived" data-derived="${i}"></div>
         ${manualFields}
+        <p class="muted image-review" data-image-review hidden></p>
       </div>`;
     }).join('');
     updateDerivedRows();
@@ -399,6 +414,7 @@ function initializeMoncolleStage(rules) {
       const exact = entries.find(entry => matchesName(entry, query));
       if (exact) {
         c.catalogId = exact.id;
+        imageReviews[index] = undefined;
         updateDerivedRows();
         save();
       }
@@ -449,6 +465,7 @@ function initializeMoncolleStage(rules) {
       save();
       return;
     } else if (el.dataset.k === 'category') {
+      imageReviews[index] = undefined;
       c.category = el.value;
       c.catalogId = '';
       c.mutation = 'normal';
@@ -503,7 +520,7 @@ function initializeMoncolleStage(rules) {
   });
   $('reset').addEventListener('click', () => {
     if (!confirm(t('入力を初期状態に戻しますか？'))) return;
-    state = emptyState(); showAllGem = showAllFeed = showAllCombined = false;
+    state = emptyState(); imageReviews = []; showAllGem = showAllFeed = showAllCombined = false;
     $('toggleGem').textContent = t('全75ステージを表示');
     $('toggleFeed').textContent = t('全30ステージを表示');
     $('toggleCombined').textContent = t('全75ステージを表示');
@@ -511,16 +528,16 @@ function initializeMoncolleStage(rules) {
     renderInputs(); save();
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '1.5.0', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '1.6.0', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v1.5.0-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v1.6.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
-    try { state = validate(JSON.parse(await file.text())); renderInputs(); save(); }
+    try { state = validate(JSON.parse(await file.text())); imageReviews = []; renderInputs(); save(); }
     catch (error) { alert(t`読み込みに失敗しました：${error.message}`); }
     event.target.value = '';
   });
@@ -543,8 +560,9 @@ function initializeMoncolleStage(rules) {
       Object.entries(values).map(([id, [label, multiplier]]) => ({ id, label, multiplier })),
     ])),
     applyImportedParty(items) {
-      if (!Array.isArray(items)) return { applied: 0, skipped: 0 };
+      if (!Array.isArray(items)) return { applied: 0, skipped: 0, review: 0 };
       let applied = 0, skipped = 0;
+      imageReviews = items.slice(0, stagePartySize).map(item => item.review);
       items.slice(0, stagePartySize).forEach((item, index) => {
         const entry = CATALOG_BY_ID[item.catalogId];
         if (!entry) return;
@@ -564,9 +582,15 @@ function initializeMoncolleStage(rules) {
         state.chars[index] = next;
         applied++;
       });
-      renderInputs();
-      save();
-      return { applied, skipped };
+      if (applied) {
+        renderCharacterRows();
+        save();
+      } else {
+        updateDerivedRows();
+      }
+      const {reserved} = stagePartyLayout(state.chars);
+      const review = imageReviews.filter((note, index) => note && !reserved.has(index)).length;
+      return { applied, skipped, review };
     },
   };
 

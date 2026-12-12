@@ -1,3 +1,31 @@
+function applyStageImageRecognition(api, recognized) {
+  const entries = new Map(api.catalog.map(entry => [entry.id, entry]));
+  const validInteger = (value, min, max) =>
+    value !== '' && value != null && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
+  const items = recognized.map(item => {
+    const entry = entries.get(item.catalogId);
+    const missing = [];
+    if (!entry) missing.push('キャラ名');
+    if (!validInteger(item.level, 1, 150)) missing.push('Lv');
+    if (entry && api.supportsLimitBreak(entry.category) && !validInteger(item.limitBreak, 0, 10)) missing.push('凸');
+    const variants = api.mutations[entry?.category];
+    if (variants && !variants.some(option => option.id === item.mutation)) missing.push('変異');
+    if (!item.needsReview && !missing.length) return {
+      catalogId: entry.id,
+      level: item.level,
+      limitBreak: api.supportsLimitBreak(entry.category) ? item.limitBreak : 0,
+      mutation: variants ? item.mutation : 'normal',
+    };
+    return {review: {
+      missing,
+      candidateIds: [...new Set([item.catalogId, ...(item.candidates || []).map(candidate => candidate.id)].filter(Boolean))],
+      attackLabel: item.attackLabel,
+      needsReview: item.needsReview && Boolean(entry),
+    }};
+  });
+  return api.applyImportedParty(items);
+}
+
 function initializeMoncolleImageImport(api) {
   'use strict';
 
@@ -9,9 +37,6 @@ function initializeMoncolleImageImport(api) {
   const workspace = byId('partyImageWorkspace');
   const preview = byId('partyImagePreview');
   const status = byId('partyImageStatus');
-  const resultsBox = byId('partyImageResults');
-  const resultRows = byId('partyImageResultRows');
-  const applyButton = byId('partyImageApply');
   const autoCropButton = byId('partyAutoCrop');
   const cropInputs = {
     x: byId('partyCropX'),
@@ -31,8 +56,6 @@ function initializeMoncolleImageImport(api) {
   let openCvPromise = null;
   let openCvUnavailable = false;
   let visionPromise = null;
-  let recognized = [];
-  let recognitionEngine = "";
   let cropWasAdjusted = false;
   let autoCropRefined = false;
   let smallRow = null;
@@ -42,17 +65,16 @@ function initializeMoncolleImageImport(api) {
 
   const { t } = moncolleLocale;
   let lastStatus;
+  function setStatusParts(parts) {
+    lastStatus = parts;
+    status.textContent = parts.map(([message, ...values]) => t(message, ...values)).join(' ');
+  }
   function setStatus(message, ...values) {
-    lastStatus = [message, ...values];
-    status.textContent = t(message, ...values.map(value => typeof value === 'string' ? t(value) : value));
+    setStatusParts([[message, ...values]]);
   }
 
   window.addEventListener('moncolle-language', () => {
-    if (lastStatus) setStatus(...lastStatus);
-    if (recognized.length && !resultsBox.hidden) {
-      if (recognitionEngine !== "Gemini") reconcileParty();
-      renderResults();
-    }
+    if (lastStatus) setStatusParts(lastStatus);
   });
 
   function loadImage(file) {
@@ -1013,152 +1035,15 @@ function initializeMoncolleImageImport(api) {
     return decisions;
   }
 
-  function addCatalogOptions(select) {
-    select.add(new Option(t('要確認・キャラを選択'), ''));
-    for (const [category, label] of Object.entries(api.categoryLabels)) {
-      const group = document.createElement('optgroup');
-      group.label = t(label);
-      for (const entry of api.catalog.filter(item => item.category === category)) {
-        group.append(new Option(entry.label, entry.id));
-      }
-      select.append(group);
-    }
-  }
-
-  function setMutationOptions(select, item) {
-    const entry = byCatalogId.get(item.catalogId);
-    const options = api.mutations[entry?.category] || [{id:'normal', label:'—'}];
-    select.replaceChildren();
-    if (options.length > 1) select.add(new Option(t('変異を確認'), ''));
-    for (const option of options) select.add(new Option(t(option.label), option.id));
-    select.value = options.length === 1 ? options[0].id : item.mutation;
-    item.mutation = select.value;
-    select.disabled = options.length === 1;
-  }
-
-  function validInteger(value, min, max) {
-    return value !== '' && value != null && Number.isInteger(Number(value)) && Number(value) >= min && Number(value) <= max;
-  }
-
-  function readyToApply(item) {
-    return Boolean((!item.needsReview || item.edited) && item.catalogId && item.mutation && validInteger(item.level, 1, 150) && validInteger(item.limitBreak, 0, 10));
-  }
-
-  function updateApplyButton() {
-    const count = recognized.filter(readyToApply).length;
-    applyButton.disabled = count === 0;
-    applyButton.textContent = count ? t`選択済みの${count}体を編成に反映` : t('反映するキャラを確認してください');
-  }
-
-  function reconcileParty() {
-    const observations = recognized.map(item => item.manualId
-      ? {...item.observation, manualId:item.manualId, identity:item.manualId} : item.observation);
-    const verdicts = window.moncolleConsensus.resolveParty(api, observations);
-    recognized.forEach((item, i) => {
-      if (item.edited) return;
-      const verdict = verdicts[i];
-      item.verdict = verdict;
-      item.catalogId = verdict.id;
-      item.level = verdict.values.level ?? '';
-      item.limitBreak = verdict.id ? verdict.values.limit ?? '' : item.observation.limit?.value ?? '';
-      item.mutation = verdict.id ? verdict.values.mutation ?? '' : '';
-    });
-  }
-
-  function fieldList(fields) {
-    return fields.map(field => t(field)).join(moncolleLocale.language === 'en' ? ', ' : '・');
-  }
-
-  function renderResults() {
-    resultRows.replaceChildren();
-
-    recognized.forEach((item, index) => {
-      const row = document.createElement('div');
-      row.className = 'image-result-row';
-      row.dataset.index = String(index);
-
-      const number = document.createElement('span');
-      number.className = 'slot-no';
-      number.textContent = String(index + 1);
-
-      const catalog = document.createElement('select');
-      catalog.className = 'import-catalog';
-      catalog.setAttribute('aria-label', t`画像のキャラ${index + 1}`);
-      addCatalogOptions(catalog);
-      catalog.value = item.catalogId;
-
-      const mutation = document.createElement('select');
-      mutation.className = 'import-mutation';
-      mutation.setAttribute('aria-label', t`画像のキャラ${index + 1}の変異`);
-      setMutationOptions(mutation, item);
-
-      const level = document.createElement('input');
-      level.className = 'import-level';
-      level.type = 'number';
-      level.min = '1';
-      level.max = '150';
-      level.value = String(item.level);
-      level.setAttribute('aria-label', t`画像のキャラ${index + 1}のレベル`);
-
-      const limit = document.createElement('input');
-      limit.className = 'import-limit';
-      limit.type = 'number';
-      limit.min = '0';
-      limit.max = '10';
-      limit.value = String(item.limitBreak);
-      limit.setAttribute('aria-label', t`画像のキャラ${index + 1}の凸数`);
-
-      const raw = document.createElement('div');
-      raw.className = 'raw';
-      const {verdict, observation} = item;
-      const summary = verdict.evidence.length ? t('照合項目 {0}', fieldList(verdict.evidence)) : '';
-      const matching = !verdict.id && verdict.candidates.length ? t('候補 {0}', verdict.candidates.map(c => c.label).join(' / ')) : '';
-      const missing = verdict.id ? [item.level === '' && 'Lv', item.limitBreak === '' && '凸', !item.mutation && '変異'].filter(Boolean) : [];
-      if (!verdict.id && verdict.candidates.length) {
-        const group = document.createElement('optgroup');
-        group.label = t('照合候補');
-        for (const entry of verdict.candidates) group.append(new Option(entry.label, entry.id));
-        catalog.insertBefore(group, catalog.children[1]);
-      }
-      raw.textContent = [verdict.reason && t('要確認　{0}', verdict.reason), missing.length && t('要確認　{0}', fieldList(missing)), matching, verdict.detail, summary,
-        observation.attack?.label && t('読取攻撃力 {0}', observation.attack.label),
-        verdict.inferred.length && t('計算から推定　{0}', fieldList(verdict.inferred))].filter(Boolean).join('｜');
-      level.placeholder = t('Lv確認');
-      limit.placeholder = t('凸確認');
-      if (item.edited) raw.textContent = [t('手動で編集中'), observation.attack?.label && t('読取攻撃力 {0}', observation.attack.label)].filter(Boolean).join('｜');
-      const edited = () => {
-        item.edited = true;
-        raw.textContent = [t('手動で編集中'), observation.attack?.label && t('読取攻撃力 {0}', observation.attack.label)].filter(Boolean).join('｜');
-        updateApplyButton();
-      };
-      catalog.addEventListener('change', () => {
-        item.catalogId = catalog.value;
-        item.manualId = catalog.value;
-        const entry = byCatalogId.get(item.catalogId);
-        const form = observation.mutations[entry?.id] || observation.mutations[entry?.category];
-        item.mutation = form?.quality >= 0.7 ? form.value : '';
-        setMutationOptions(mutation, item);
-        limit.disabled = !api.supportsLimitBreak(entry?.category);
-        item.limitBreak = entry && limit.disabled ? 0 : observation.limit?.quality >= 0.7 ? observation.limit.value : '';
-        limit.value = String(item.limitBreak);
-        item.level = observation.level?.quality >= 0.7 ? observation.level.value : '';
-        level.value = String(item.level);
-        edited();
-        if (recognitionEngine !== "Gemini") reconcileParty();
-        renderResults();
-        resultRows.children[index]?.querySelector('.import-catalog')?.focus();
-      });
-      mutation.addEventListener('change', () => { item.mutation = mutation.value; edited(); });
-      level.addEventListener('input', () => { item.level = level.value; edited(); });
-      limit.addEventListener('input', () => { item.limitBreak = limit.value; edited(); });
-
-      const initialEntry = byCatalogId.get(item.catalogId);
-      limit.disabled = !api.supportsLimitBreak(initialEntry?.category);
-      row.append(number, catalog, mutation, level, limit, raw);
-      resultRows.append(row);
-    });
-    updateApplyButton();
-    resultsBox.hidden = false;
+  function applyRecognition(recognized) {
+    const {applied, skipped, review} = applyStageImageRecognition(api, recognized);
+    const message = [
+      ['画像から{0}体を編成に反映しました。', applied],
+      ['要確認の{0}枠は元の入力のままです。下の編成欄で確認してください。', review],
+      ['ツクヨミの2枠ルールにより{0}体は反映できませんでした。', skipped],
+    ].filter(([,count]) => count > 0);
+    if (!message.length) message.push(['編成に反映できるキャラを読み取れませんでした。']);
+    setStatusParts(message);
   }
 
   async function tryGemini() {
@@ -1175,33 +1060,27 @@ function initializeMoncolleImageImport(api) {
     const ponjas=rows.map((r,i)=>r.catalogId==='ponja'?i:-1).filter(i=>i>=0);
     const pairs=Math.min(mikons.length,ponjas.length);
     const paired=new Set([...mikons.slice(0,pairs),...ponjas.slice(0,pairs)]);
-    recognized = rows.map((row,i) => {
+    const recognized = rows.map((row,i) => {
       const entry=byCatalogId.get(row.catalogId);
       const attack=window.moncolleConsensus.attackObservation(row.attack,'');
       const form=entry?window.moncolleGemini.inferMutation(api,entry,row,attack,paired.has(i)):{mutation:'',warning:true};
       const mutation=form.mutation;
-      return {...row,mutation,needsReview:form.warning,edited:false,observation:{names:entry?{[entry.id]:1}:{},identity:entry?.id||'',level:{value:row.level,quality:row.level===''?0:1},limit:{value:row.limitBreak,quality:row.limitBreak===''?0:1},mutations:entry?{[entry.id]:{value:mutation,quality:mutation?1:0}}:{},attack},verdict:{id:entry?.id||'',evidence:[],candidates:[],inferred:form.inferred?['変異']:[],reason:form.warning?t('攻撃力または変異を確認してください'):'',detail:''}};
+      return {...row, mutation, needsReview:form.warning, attackLabel:attack?.label};
     });
-    recognitionEngine='Gemini';
     console.info('Image recognition: Gemini');
-    renderResults();
-    setStatus('解析しました。要確認の枠は、候補と画像を見比べて選べます。');
+    applyRecognition(recognized);
     return true;
   }
 
   async function analyzeImage() {
     if (!sourceImage) return;
     analyzeButton.disabled = true;
-    resultsBox.hidden = true;
     const controls=[fileInput,modeInput,autoCropButton,...Object.values(cropInputs)].filter(Boolean);
     const prior=controls.map(c=>c.disabled);
     controls.forEach(c=>c.disabled=true);
-    recognitionEngine='';
-    recognized=[];
     try {
       try { if (await tryGemini()) return; }
       catch (error) { console.warn('Gemini fallback',error); setStatus('画像を解析しています…'); }
-      recognitionEngine='OCR / ONNX';
       console.info('Image recognition: OCR / ONNX');
       if (effectiveMode() === 'full' && !cropWasAdjusted && !autoCropRefined) {
         setStatus('画像モデルで編成部分を自動検出しています…');
@@ -1223,7 +1102,7 @@ function initializeMoncolleImageImport(api) {
       } catch (error) {
         console.warn('OpenCVを使わずに解析を続けます', error);
       }
-      recognized = [];
+      const observations = [];
       const glyphLevels = window.moncolleLevelLabels?.readRow(preview) || [];
       if (smallRow && !window.moncolleCardSignatures) {
         try { await loadScript('./assets/model/card-signatures.js?v=18.10', () => Boolean(window.moncolleCardSignatures)); }
@@ -1341,11 +1220,17 @@ function initializeMoncolleImageImport(api) {
           [...String(c.value)].filter((d,i)=>d!==String(small.levels[0].value)[i]).length<=1) || [];
         const observation = {names, identity, level, levelConflict, limit, attack, plausibleLevels, alternateLevels, artId:strongArt?artEntry.id:'',
           mutations:observationsForMutation(nameTexts, fullText, index)};
-        recognized.push({observation});
+        observations.push(observation);
       }
-      reconcileParty();
-      renderResults();
-      setStatus('解析しました。要確認の枠は、候補と画像を見比べて選べます。');
+      const verdicts = window.moncolleConsensus.resolveParty(api, observations);
+      applyRecognition(verdicts.map((verdict,index) => ({
+        catalogId: verdict.id,
+        level: verdict.values.level,
+        limitBreak: verdict.values.limit,
+        mutation: verdict.values.mutation,
+        candidates: verdict.candidates,
+        attackLabel: observations[index].attack?.label,
+      })));
     } catch (error) {
       console.error(error);
       setStatus('画像を読み取れませんでした。');
@@ -1361,7 +1246,6 @@ function initializeMoncolleImageImport(api) {
     try {
       sourceImage = await loadImage(file);
       workspace.hidden = false;
-      resultsBox.hidden = true;
       analyzeButton.disabled = false;
       resetCrop();
       setStatus(effectiveMode() === 'party'
@@ -1376,7 +1260,6 @@ function initializeMoncolleImageImport(api) {
 
   modeInput.addEventListener('change', () => {
     if (!sourceImage) return;
-    resultsBox.hidden = true;
     resetCrop();
     setStatus('画像の種類を変更しました。プレビューを確認してください。');
   });
@@ -1384,7 +1267,6 @@ function initializeMoncolleImageImport(api) {
   Object.values(cropInputs).forEach(input => {
     input.addEventListener('input', () => {
       if (!sourceImage) return;
-      resultsBox.hidden = true;
       cropWasAdjusted = true;
       autoCropRefined = false;
       drawPreview();
@@ -1393,7 +1275,6 @@ function initializeMoncolleImageImport(api) {
 
   autoCropButton?.addEventListener('click', async () => {
     if (!sourceImage) return;
-    resultsBox.hidden = true;
     cropWasAdjusted = false;
     autoCropRefined = false;
     if (effectiveMode() === 'party') {
@@ -1419,20 +1300,10 @@ function initializeMoncolleImageImport(api) {
   });
 
   analyzeButton.addEventListener('click', analyzeImage);
-  applyButton.addEventListener('click', () => {
-    const items = recognized.map(item => readyToApply(item) ? item : {catalogId:''});
-    const count = items.filter(item => item.catalogId).length;
-    if (!count) return;
-    const {applied, skipped} = api.applyImportedParty(items);
-    if (skipped) {
-      setStatus('{0}体を反映しました。ツクヨミの2枠ルールにより{1}体は反映できませんでした。', applied, skipped);
-    } else {
-      setStatus('選択済みの{0}体を元の枠に反映しました。{1}', applied, applied < 7 ? '要確認の枠は元の編成のままです。' : '');
-    }
-  });
-
   window.addEventListener('pagehide', () => {
     if (ocrWorker) ocrWorker.terminate();
     if (numericWorker) numericWorker.terminate();
   }, { once: true });
 }
+
+if (typeof module === 'object' && module.exports) module.exports = { applyStageImageRecognition };
