@@ -13,6 +13,18 @@
     {name:'上級', en:'Advanced', hp:[1330000,2666650,4003300,5339950], estimated:[false,false,false,false], voteThreshold:14901},
     {name:'最高', en:'Highest', hp:[3979800,7521822,11063844,14753400], estimated:[false,false,false,false], voteThreshold:36000},
   ];
+  const tsukuyomiThresholds = [3210,6618,16389,36626];
+  const bosses = {
+    typeZero: {name:'タイプ・ゼロ', en:'Type-ZERO', difficulties, highestDamage:3700, votePlayers:3},
+    tsukuyomi: {
+      name:'ツクヨミ', en:'Tsukuyomi', highestDamage:3050, damageEstimated:true, votePlayers:2,
+      difficulties: difficulties.map(({name,en}, index) => ({
+        name, en, voteThreshold:tsukuyomiThresholds[index],
+        hp: index === 3 ? [9669375,9572682,null,null] : [null,null,null,null],
+        estimated: [false,false,false,false],
+      })),
+    },
+  };
   const attackInterval = 2;
   const pairedRainbowNo = 72;
   const trioEquivalents = Object.freeze({nyantaClaus:78, winter:79, santaW25:80});
@@ -95,7 +107,7 @@
     const attacks = Math.ceil(hp/damage);
     return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
   }
-  const api = {equivalents, pairedRainbowNo, trioEquivalents, hasTrueTrio, difficulties, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
+  const api = {equivalents, pairedRainbowNo, trioEquivalents, hasTrueTrio, difficulties, bosses, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   else root.moncolleBossModel=api;
 })(typeof globalThis==='object' ? globalThis : this);

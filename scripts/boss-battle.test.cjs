@@ -11,6 +11,17 @@ const fight = (units,hp,damage,extra={},rng=()=>.8,cap=3600) =>
   B.simulate({...input(units),...extra},{hp,damage},extra.dice??1,rng,{...B.config,cap});
 const slot = (catalogId,level=1,mutation='normal',limitBreak=0) => ({catalogId,level,mutation,limitBreak});
 
+test('ツクヨミのHP未測定の難易度を飛ばし、最高だけ元のタブ番号で返す',()=>{
+  const profile=M.bosses.tsukuyomi;
+  assert.deepEqual(profile.difficulties[3].hp.slice(0,2),[9669375,9572682]);
+  const bosses=profile.difficulties.map(({hp},i)=>({hp:hp[1],damage:B.enemyHit(i,profile.highestDamage)}));
+  assert.deepEqual(bosses[3],{hp:9572682,damage:3050});
+  const job={...input([unit(100,1e7)]),bosses,rollTargets:[null],hitRolls:[null]};
+  assert.deepEqual(Array.from(B.forecast(job)).filter(Boolean).map(report=>report.difficulty),[3]);
+  bosses[1].hp=1000;
+  assert.deepEqual(Array.from(B.forecast(job)).filter(Boolean).map(report=>report.difficulty),[1,3]);
+});
+
 test('ツクヨミはボス戦で与ダメージの1%を自身だけ回復する',()=>{
   const unitWithTrait=unit(100,10,'tsukuyomi');
   const base=fight([unit(100,10)],1e6,20,{},()=>1,8);

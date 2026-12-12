@@ -12,7 +12,8 @@
 .raid-flags label { display:flex; gap:5px; align-items:center; }
 .raid-flags input { width:1rem; min-height:1rem; height:1rem; }
 details>summary { cursor:pointer; }
-#difficulty-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; background:#eaf0f7; border-radius:10px; padding:4px; margin:16px 0; }
+.boss-select { max-width:20rem; margin-top:16px; }
+#difficulty-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; background:#eaf0f7; border-radius:10px; padding:4px; margin:12px 0 16px; }
 #difficulty-tabs button { min-width:0; background:transparent; color:#36536f; border:0; padding:10px 4px; border-radius:7px; font-size:clamp(.79rem,2.6vw,1rem); }
 #difficulty-tabs button[aria-selected=true] { background:#174f83; color:white; }
 #difficulty-tabs button:focus-visible { outline:3px solid #edb132; outline-offset:1px; }

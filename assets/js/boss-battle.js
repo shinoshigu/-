@@ -205,6 +205,7 @@ function createBossBattle() {
     const plans=targetPlans(job);
     for (let d=0;d<job.bosses.length;d++) {
       const boss=job.bosses[d], scenarios=[];
+      if (!(boss.hp > 0)) continue;
       const trialRng=trial=>random((job.seed+Math.imul(trial+1,0x9e3779b1)+Math.imul(d+1,0x85ebca6b))>>>0);
       for (const {dice,shared=false,current,battle} of options) {
         const times=[],life=job.units.map(()=>0),hpTotals=job.units.map(()=>0);
