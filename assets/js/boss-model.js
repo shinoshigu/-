@@ -20,7 +20,8 @@
       name:'ツクヨミ', en:'Tsukuyomi', highestDamage:3050, damageEstimated:true, votePlayers:2,
       difficulties: difficulties.map(({name,en}, index) => ({
         name, en, voteThreshold:tsukuyomiThresholds[index],
-        hp: index === 3 ? [9669375,9572682,null,null] : [null,null,null,null],
+        // Highest, 2 players: 9,572,682 / 9,669,375 / 9,766,069 observed.
+        hp: index === 3 ? [null,9669375,null,null] : [null,null,null,null],
         estimated: [false,false,false,false],
       })),
     },

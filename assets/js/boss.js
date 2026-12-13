@@ -168,18 +168,30 @@ function recommendedPlan(plans) {
   let best=null;
   for (const policy of plans) {
     for (const d of policy.deadlines) {
-      if (d.count<30) continue;
+      if (d.count<30 || !d.wins) continue;
       if (!best || d.rate>best.rate || (d.rate===best.rate && d.reach>best.reach)) {
         best={...d,targets:policy.targets,strategyRate:policy.rate,strategyMedian:policy.median,meanRemainingHp:policy.meanRemainingHp};
       }
     }
   }
-  if (!best && currentJob.rollTargets.some(m=>m!==null) && plans.length) {
+  const winningPlans=plans.filter(policy=>policy.wins>0);
+  if (!best && currentJob.rollTargets.some(m=>m!==null) && winningPlans.length) {
     // Still report the unconditional result for a rare target, without claiming a deadline.
-    const policy=plans.reduce((a,b)=>(b.deadlines.at(-1)?.count??0)>(a.deadlines.at(-1)?.count??0)?b:a);
+    const policy=winningPlans.reduce((a,b)=>(b.deadlines.at(-1)?.count??0)>(a.deadlines.at(-1)?.count??0)?b:a);
     return {targets:policy.targets,strategyRate:policy.rate,strategyMedian:policy.median,meanRemainingHp:policy.meanRemainingHp,rolls:null,count:policy.deadlines.at(-1)?.count??0};
   }
   return best;
+}
+
+function noWinningPlanHtml(fixed, enemy) {
+  const count=fmt(currentJob.trials);
+  const rate=tr(`開幕から${multiple(fixed.dice)}固定では${fmt(fixed.wins)}勝／${count}試行`,`Starting at a fixed ${multiple(fixed.dice)}: ${fmt(fixed.wins)} wins in ${count} trials`);
+  const hp=fixed.lossDamage===null?'':tr(
+    `。敗北時のボス残HPは平均${fmt(enemy.hp-fixed.lossDamage)}（${chance((enemy.hp-fixed.lossDamage)/enemy.hp)}）でした。`,
+    `. On defeats, the boss had an average of ${fmt(enemy.hp-fixed.lossDamage)} HP left (${chance((enemy.hp-fixed.lossDamage)/enemy.hp)}).`
+  );
+  return `<div class="roll-plan"><div><h3>${tr('目標出目を狙う試行では勝利なし','No wins while pursuing roll targets')}</h3>
+    <p class="small">${rate}${hp}</p></div></div>`;
 }
 
 function conditionHtml(plan) {
@@ -222,8 +234,8 @@ function timedHtml(result) {
     <p class="small">${tr('指定回までは目標未満の出目で攻撃し、達成後は引いた倍率を維持します。回数が空欄なら自然に抽選し、倍率もおまかせの人は10秒ごとに振り直します。','Before the specified roll, attacks use rolls below the target. The first qualifying multiplier is held. Parties without a roll number draw normally; Auto parties reroll every 10 seconds.')}</p>`;
 }
 
-function remainingHpTable(plan,timed) {
-  const meanHp=(timed??plan)?.meanRemainingHp;
+function remainingHpTable(plan,timed,fixed=null) {
+  const meanHp=(timed??plan??fixed)?.meanRemainingHp;
   const rows=currentJob.units.map((unit,i)=>{
     const slot=teamSlots(unit.team)[unit.slot];
     const name=label(rules.CATALOG_BY_ID[slot.catalogId]);
@@ -231,8 +243,10 @@ function remainingHpTable(plan,timed) {
     return `<tr><th scope="row"><small>${esc(position)}</small>${esc(name)}</th>
       <td>${meanHp?chance(meanHp[i]/unit.hp):'—'}</td></tr>`;
   }).join('');
+  const context=fixed?tr(`開幕から${multiple(fixed.dice)}固定`,`Fixed ${multiple(fixed.dice)} from start`):
+    timed?tr('指定回に達成','Reached on specified rolls'):tr('目標出目を狙う','Pursue targets');
   return `<table class="remaining-hp"><caption>${tr('戦闘終了時の平均残HP','Average HP at battle end')}</caption>
-    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th><th scope="col">${timed?tr('指定回に達成','Reached on specified rolls'):tr('目標出目を狙う','Pursue targets')}</th></tr></thead><tbody>${rows}</tbody></table>
+    <thead><tr><th scope="col">${tr('キャラ','Monster')}</th><th scope="col">${context}</th></tr></thead><tbody>${rows}</tbody></table>
     <p class="small">${tr('各キャラの最大HPを100%、戦闘不能を0%として平均します。','Average as a percentage of each monster’s maximum HP, with knockouts at 0%.')}${timed?tr('指定回の列は条件を達成した戦闘が対象です。',' The specified-roll column averages only fights that reached the condition.'):''}</p>`;
 }
 
@@ -254,16 +268,22 @@ function renderForecast() {
     return;
   }
   const timed=timedReports[i],plan=timed?null:recommendedPlan(strategies[i]);
+  const fixedRows=rows.filter(r=>r.shared);
+  const noWinningPlan=!timed && strategies[i].length>0 && strategies[i].every(policy=>policy.wins===0);
+  const bestFixed=noWinningPlan
+    ? [...fixedRows].sort((a,b)=>b.wins-a.wins || (b.lossDamage??0)-(a.lossDamage??0) || b.dice-a.dice)[0]
+    : null;
   const median=r=>r.median==null?'—':duration(Math.round(r.median));
-  const curve=rows.filter(r=>r.shared).map(r=>
+  const curve=fixedRows.map(r=>
     `<tr><th scope="row">${multiple(r.dice)}</th><td>${chance(r.rate)}</td><td>${median(r)}</td></tr>`
   ).join('');
   const group=state.players>1;
   const caption=group?tr('全員が同じ倍率を開幕から維持した場合','All players hold the same multiplier from the start'):tr('自分がその倍率を開幕から維持した場合','You hold this multiplier from the start');
   const notes=plan && plan.rolls!==null?tr(`条件達成 ${plan.count}/${currentJob.trials}回（${chance(plan.reach)}）・達成したうち${plan.wins}勝`,`Condition met in ${plan.count}/${currentJob.trials} runs (${chance(plan.reach)}), with ${plan.wins} wins.`):'';
-  $('results').innerHTML=`${timed?timedHtml(timed):conditionHtml(plan)}
+  const summary=timed ? timedHtml(timed) : bestFixed ? noWinningPlanHtml(bestFixed,enemy) : conditionHtml(plan);
+  $('results').innerHTML=`${summary}
     <details class="forecast-detail" data-detail="${i}" ${openCards.has(i)?'open':''}><summary>${tr('詳細 · 平均残HPと出目別の勝率','Details · remaining HP and win chance by roll')}</summary>
-      ${remainingHpTable(plan,timed)}
+      ${remainingHpTable(plan,timed,bestFixed)}
       ${notes?`<p class="small">${notes}</p>`:''}
       <table><caption>${caption}</caption><thead><tr><th scope="col">${tr('出目倍率','Multiplier')}</th><th scope="col">${tr('勝率','Wins')}</th><th scope="col">${tr('討伐中央値','Median clear')}</th></tr></thead><tbody>${curve}</tbody></table>
       ${data}</details>`;
@@ -300,7 +320,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=1.7.0';
+    let url='../assets/js/boss-battle.js?v=1.7.2';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
