@@ -21,6 +21,8 @@ const moncolleLocale = (() => {
     "{0}を手持ちに追加": "Add {0} to your collection",
     "{0}を手持ちから1体外す": "Remove one copy of {0}",
     "{0}体目": "Copy {0}",
+    "レベマ": "Max Lv",
+    "{0}の{1}体目をLv{2}に設定": "Set {0}, copy {1}, to level {2}",
     "{0} {1}体目の{2}": "{2} of {0}, copy {1}",
     "{0}凸": "LB {0}",
     "編成の条件": "Party size",

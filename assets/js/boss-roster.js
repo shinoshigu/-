@@ -1,11 +1,28 @@
-async function recommendBossRoster(items, { battle, baseJob, difficulty, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
+async function recommendBossRoster(items, options) {
+  const { baseJob, difficulty, targetRate, isCurrent } = options;
+  if (difficulty != null) return recommendBossRosterAtDifficulty(items, options);
+
+  let best;
+  for (let index = baseJob.bosses.length - 1; index >= 0; index--) {
+    if (!isCurrent()) return null;
+    if (!(baseJob.bosses[index]?.hp > 0)) continue;
+    const candidate = await recommendBossRosterAtDifficulty(items, { ...options, difficulty: index });
+    if (!candidate?.items) return candidate;
+    if (candidate.rate >= targetRate) return { ...candidate, targetRate };
+    if (!best || candidate.rate >= best.rate) best = candidate;
+  }
+  return best ? { ...best, targetRate } : { message: 'ボスHPと出目の設定を確認してください。' };
+}
+
+async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
+  if (!isCurrent()) return null;
   const boss = baseJob.bosses[difficulty];
   const dice = baseJob.rollTargets.map((threshold, team) => {
     if (threshold == null) return 'random';
     const hitRoll = baseJob.hitRolls[team];
     return hitRoll ? { threshold, hitRoll } : { threshold };
   });
-  if (!(boss.hp > 0) || dice.some(setting => setting.threshold === 1 && setting.hitRoll > 1)) {
+  if (!(boss?.hp > 0) || dice.some(setting => setting.threshold === 1 && setting.hitRoll > 1)) {
     return { message: 'ボスHPと出目の設定を確認してください。' };
   }
 
@@ -112,7 +129,7 @@ async function recommendBossRoster(items, { battle, baseJob, difficulty, teamInd
     times.sort((a, b) => a - b);
     const mid = Math.floor(times.length / 2);
     const median = !times.length ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
-    return { ...team, wins: times.length, median, damage: damage / trials, rate: times.length / trials };
+    return { ...team, difficulty, wins: times.length, median, damage: damage / trials, rate: times.length / trials };
   }
 
   const screened = [];

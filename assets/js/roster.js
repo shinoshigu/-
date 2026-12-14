@@ -93,6 +93,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       ...(rules.supportsLimitBreak(entry.category) ? [['limitBreak', '凸', 0, 10]] : []),
     ];
     const fields = element('div', 'roster-copy-fields');
+    const shortcuts = element('div', 'roster-level-shortcuts');
     for (const [key, name, min, max] of controls) {
       const field = element('label', 'field');
       const input = element('input');
@@ -106,7 +107,20 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       input.setAttribute('aria-label', t('{0} {1}体目の{2}', plainName(entry), number, t(name)));
       field.append(element('span', '', t(name)), input);
       fields.append(field);
+      if (key === 'level') {
+        for (const [level, label] of [[100, 'Lv100'], [max, t('レベマ')]]) {
+          const button = element('button', '', label);
+          button.type = 'button';
+          button.setAttribute('aria-label', t('{0}の{1}体目をLv{2}に設定', plainName(entry), number, level));
+          button.addEventListener('click', () => {
+            input.value = level;
+            updateCopy(input);
+          });
+          shortcuts.append(button);
+        }
+      }
     }
+    fields.append(shortcuts);
     const mutations = rules.MUTATIONS[entry.category];
     if (mutations) {
       const field = element('label', 'field roster-mutation');
@@ -183,19 +197,19 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const items = [...store.get()];
     const index = items.findLastIndex(item => item.catalogId === id);
     if (index < 0) return;
+    const position = Array.from(owned.children).indexOf(target.parentElement);
     items.splice(index, 1);
     store.set(items);
     renderOwned();
     renderCatalogCounts();
     invalidate();
-    const disclosure = catalog.closest('details');
-    const fallback = disclosure.open
-      ? catalog.querySelector(`[data-catalog-id="${id}"]`) || search
-      : disclosure.querySelector('summary');
-    (owned.querySelector(`[data-remove="${id}"]`) || fallback).focus();
+    const remaining = Array.from(owned.querySelectorAll('button[data-remove]'));
+    const focusTarget = remaining.find(button => button.dataset.remove === id)
+      ?? remaining[Math.min(position, remaining.length - 1)]
+      ?? owned;
+    focusTarget.focus({ preventScroll: true });
   });
-  owned.addEventListener('change', event => {
-    const field = event.target;
+  function updateCopy(field) {
     if (!field.dataset.key) return;
     const index = Number(field.dataset.index);
     const key = field.dataset.key;
@@ -205,7 +219,8 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     store.set(items);
     field.value = store.get()[index][key];
     invalidate();
-  });
+  }
+  owned.addEventListener('change', event => updateCopy(event.target));
 
   button.addEventListener('click', async () => {
     invalidate();
@@ -236,7 +251,8 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     }
   });
   $('roster-apply').addEventListener('click', () => {
-    if (recommendation && store.apply(recommendation.items)) onApplied();
+    const chosen = recommendation;
+    if (chosen && store.apply(chosen.items)) onApplied(chosen);
   });
   for (const id of store.watch || []) $(id).addEventListener('input', invalidate);
   search.addEventListener('input', renderCatalog);

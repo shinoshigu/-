@@ -146,13 +146,27 @@ function renderDifficultyTabs() {
   $('difficulty-tabs').innerHTML=bossProfile().difficulties.map((d,i)=>
     `<button type="button" id="difficulty-${i}" role="tab" data-difficulty="${i}" aria-controls="results">${title(d)}</button>`
   ).join('');
-  const choices=bossProfile().difficulties.map((d,i)=>new Option(title(d),i));
-  $('roster-goal').replaceChildren(...choices);
+  renderRosterGoal();
   syncDifficultyTabs();
 }
 
+function renderRosterGoal() {
+  const select=$('roster-goal');
+  const selected=select.value || 'auto';
+  const target=chance(state.target/100);
+  const auto=new Option(tr('自動（目標勝率 '+target+'）','Auto ('+target+' target win rate)'), 'auto');
+  const choices=bossProfile().difficulties.map((d,i)=>new Option(title(d),i));
+  select.replaceChildren(auto,...choices);
+  select.value=selected;
+}
+
+function showDifficulty(index) {
+  activeDifficulty=index;
+  syncDifficultyTabs();
+  renderForecast();
+}
+
 function syncDifficultyTabs() {
-  $('roster-goal').value=String(activeDifficulty);
   for (const button of $('difficulty-tabs').children) {
     const selected=Number(button.dataset.difficulty)===activeDifficulty;
     button.setAttribute('aria-selected',String(selected));
@@ -346,7 +360,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.2.0';
+    let url='../assets/js/boss-battle.js?v=2.3.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -410,15 +424,22 @@ function initializeBossRoster() {
       };
       const synergyIds = new Set(['mikon', 'ponja', ...Object.keys(M.trioEquivalents)]);
       return recommendBossRoster(items, {
-        battle: B, baseJob, difficulty: Number(goal), teamIndex, resolve, synergyIds, isCurrent,
+        battle: B, baseJob, difficulty: goal==='auto' ? null : Number(goal), targetRate: state.target/100,
+        teamIndex, resolve, synergyIds, isCurrent,
         pause: () => new Promise(resolve => setTimeout(resolve, 0)),
       });
     },
-    summary({ items, rate, median, damage }) {
-      const basic = tr(items.length + '体 · 推定勝率 ' + chance(rate), items.length + ' monsters · Est. win rate ' + chance(rate));
-      return median === null
-        ? basic + tr(' · 平均与ダメージ ' + fmt(damage), ' · Mean damage ' + fmt(damage))
-        : basic + tr(' · 討伐時間の中央値 ' + duration(median), ' · Median clear time ' + duration(median));
+    summary({ items, difficulty, rate, median, damage, targetRate }) {
+      const difficultyName = title(bossProfile().difficulties[difficulty]);
+      const basic = difficultyName + ' · ' + tr(items.length + '体 · 推定勝率 ' + chance(rate),
+        items.length + ' monsters · Est. win rate ' + chance(rate));
+      const battleResult = median === null
+        ? tr('平均与ダメージ ' + fmt(damage), 'Mean damage ' + fmt(damage))
+        : tr('討伐時間の中央値 ' + duration(median), 'Median clear time ' + duration(median));
+      const belowTarget = rate < targetRate
+        ? tr('（目標 ' + chance(targetRate) + ' 未達）', ' (below ' + chance(targetRate) + ' target)')
+        : '';
+      return basic + belowTarget + ' · ' + battleResult;
     },
     apply(items) {
       const slots = teamSlots(activeTeam);
@@ -429,7 +450,8 @@ function initializeBossRoster() {
       update();
       return true;
     },
-  }, () => {
+  }, ({ difficulty }) => {
+    showDifficulty(difficulty);
     $('party-input-mode').value = 'manual';
     syncPartyMode();
     $('raid-party-heading').focus();
@@ -543,10 +565,6 @@ function update() {
       renderHp();
       update();
     });
-    function showDifficulty(index) {
-      activeDifficulty=index;syncDifficultyTabs();invalidateRoster?.();renderForecast();
-    }
-    $('roster-goal').addEventListener('change', event => showDifficulty(Number(event.target.value)));
     tabs.addEventListener('click',ev=>{
       const button=ev.target.closest('[role=tab]');
       if (button) showDifficulty(Number(button.dataset.difficulty));
@@ -567,10 +585,15 @@ function update() {
       const input=$(k); input.value=(bossDamageFields.includes(k) ? bossSettings() : state)[k];
       input.addEventListener('change',()=>{
         const settings=bossDamageFields.includes(k) ? bossSettings() : state;
-        const value=input.valueAsNumber;
+        const value=input.valueAsNumber, previous=settings[k];
         if (k==='stepDown' && input.value==='' && !input.validity.badInput) settings.stepDown=defaults.stepDown;
         else if (input.checkValidity() && Number.isFinite(value) && (k!=='stepDown'||value>0)) settings[k]=value;
-        input.value=settings[k]; update();
+        input.value=settings[k];
+        if (k==='target' && settings[k]!==previous) {
+          renderRosterGoal();
+          if ($('roster-goal').value==='auto') invalidateRoster?.();
+        }
+        update();
       });
     }
     for (const k of Object.keys(state.flags)) {

@@ -119,3 +119,57 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
   assert.deepEqual(allyResult.items, allySlots);
   assert.equal(allyResult.rate, 1);
 });
+
+test('ボス戦の自動難易度は目標を満たす最上位を選び、未達時は勝率を優先する', async () => {
+  const battle = require('../assets/js/boss-battle.js');
+  const model = require('../assets/js/boss-model.js');
+  const recommend = require('../assets/js/boss-roster.js');
+  const roster = normalizeOwnedRoster([{ catalogId: 'n80', level: 150, mutation: 'rainbow' }], rules);
+
+  // Levels 0 and 1 are cleared, level 2 is missing a measured HP, and level 3 is unwinnable.
+  const bosses = [
+    { hp: 36000, damage: 1000 },
+    { hp: 72000, damage: 1000 },
+    { hp: null, damage: 1000 },
+    { hp: 1000000000, damage: 1000 },
+  ];
+  const options = {
+    battle, targetRate: 0.8, resolve: items => model.raidParty(items, rules, 0),
+    synergyIds: new Set(), isCurrent: () => true, pause: async () => {},
+    baseJob: {
+      bosses, units: [], otherDps: 0, specialFactor: 2, trials: 100, seed: 196,
+      traits: { healInterval: 30 }, flags: { death: true }, rollTargets: [3], hitRolls: [1],
+    },
+  };
+  const automatic = await recommend(roster, options);
+  assert.equal(automatic.difficulty, 1);
+  assert.equal(automatic.rate, 1);
+  assert.equal(automatic.targetRate, 0.8);
+
+  const manual = await recommend(roster, { ...options, difficulty: 3 });
+  assert.equal(manual.difficulty, 3);
+  assert.equal(manual.rate, 0);
+  assert.equal(manual.targetRate, undefined);
+
+  const rates = [60, 70, 70, 30];
+  const trialsByDifficulty = new Map();
+  const available = bosses.map(boss => ({ ...boss, hp: boss.hp || 100000000 }));
+  const fallback = await recommend(roster, {
+    ...options,
+    battle: {
+      ...battle,
+      simulate(job, boss) {
+        const index = available.indexOf(boss);
+        const trial = trialsByDifficulty.get(index) || 0;
+        trialsByDifficulty.set(index, trial + 1);
+        const won = trial % 100 < rates[index];
+        return { outcome: won ? 'win' : 'loss', time: 2, damage: won ? boss.hp : 0 };
+      },
+    },
+    baseJob: { ...options.baseJob, bosses: available },
+  });
+  assert.equal(fallback.difficulty, 1);
+  assert.equal(fallback.rate, 0.7);
+  assert.equal(fallback.targetRate, 0.8);
+  assert.equal(await recommend(roster, { ...options, isCurrent: () => false }), null);
+});
