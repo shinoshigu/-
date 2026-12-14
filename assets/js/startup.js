@@ -21,6 +21,11 @@ async function loadMoncolleCatalog() {
     const rules = createMoncolleCharacters(await loadMoncolleCatalog());
     initializeMoncolleStage(rules);
     initializeMoncolleImageImport(window.moncolleCalculator);
+    initializeMoncolleRoster(rules, window.moncolleCalculator.ownedParty);
+    const mode = document.getElementById('party-input-mode');
+    mode.addEventListener('change', () => {
+      document.getElementById('party-image-box').hidden = mode.value !== 'image';
+    });
     document.getElementById('partyImageFile').disabled = false;
     status.hidden = true;
   } catch (error) {

@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v1.7.2</title>
-  <script defer src="./assets/js/locale.js?v=1.7.2"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=1.7.2">
+  <title>ステージ戦計算機 v2.0.1</title>
+  <script defer src="./assets/js/locale.js?v=2.0.1"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.0.1">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.0.1">
 </head>
 <body>
 <main class="wrap">
@@ -17,14 +18,21 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v1.7.2</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.0.1</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
   <section class="panel">
-    <h2>7枠の編成</h2>
+    <h2 id="party-heading" tabindex="-1">7枠の編成</h2>
     <p id="startup-status" role="status">キャラデータを読み込み中…</p>
-    <div class="image-import-box">
+    <div class="field party-input-mode">
+      <label for="party-input-mode">編成の入力方法</label>
+      <select id="party-input-mode">
+        <option value="manual">手動入力</option>
+        <option value="image">画像認識</option>
+      </select>
+    </div>
+    <div class="image-import-box" id="party-image-box" hidden>
       <h3>編成画像から入力</h3>
       <div class="image-import-controls">
         <div>
@@ -88,6 +96,46 @@
     </div>
     <input id="enemyType" type="hidden" value="normal">
     <p class="muted">餌はステージ46以上で、敵撃破時に基本5%でドロップ判定（カボチャイルドで+3ポイント）し、落ちた餌だけ高級化を別判定します（初期25%、アヤツリッチで+5ポイント）。入力内容はブラウザ内に自動保存します。</p>
+  </section>
+
+  <section class="panel">
+    <h2 id="owned-heading">手持ちから編成</h2>
+    <div id="owned-roster" class="roster-owned" aria-labelledby="owned-heading"></div>
+    <div class="roster-controls">
+      <div class="field">
+        <label for="roster-goal">おすすめの基準</label>
+        <select id="roster-goal">
+          <option value="gem">ジェム効率</option>
+          <option value="feed">餌効率</option>
+          <option value="combined">総合効率</option>
+        </select>
+      </div>
+      <button class="primary" type="button" id="roster-recommend" disabled>おすすめ編成を計算</button>
+    </div>
+    <p class="muted">手持ちから候補を絞り、現在の設定で効率を比較します。</p>
+    <p id="roster-status" class="muted" role="status"></p>
+    <div id="roster-result" hidden>
+      <h3>おすすめ編成</h3>
+      <p id="roster-summary"></p>
+      <ul id="roster-result-cards" class="roster-result-cards"></ul>
+      <button class="primary" type="button" id="roster-apply">7枠の編成に反映</button>
+    </div>
+    <div class="roster-catalog">
+      <h3>キャラ図鑑</h3>
+      <p class="muted">図鑑のアイコンを押すと1体追加。手持ちのアイコンを押すと最後の1体を外します。</p>
+      <div class="roster-controls">
+        <div class="field">
+          <label for="roster-search">名前・No.で検索</label>
+          <input type="search" id="roster-search">
+        </div>
+        <div class="field">
+          <label for="roster-category">カテゴリ</label>
+          <select id="roster-category"><option value="">すべて</option></select>
+        </div>
+      </div>
+      <div id="roster-catalog-grid" class="roster-catalog-grid"></div>
+      <p id="roster-no-matches" class="muted" hidden>該当するキャラがいません。</p>
+    </div>
   </section>
 
   <section class="panel">
@@ -180,18 +228,20 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=1.7.2" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=1.7.2"></script>
-<script src="./assets/js/characters.js?v=1.7.2" defer></script>
-<script src="./assets/js/simulation.js?v=1.7.2" defer></script>
-<script src="./assets/js/stage.js?v=1.7.2" defer></script>
-<script src="./assets/js/level-label.js?v=1.7.2" defer></script>
-<script src="./assets/js/card-row.js?v=1.7.2" defer></script>
-<script src="./assets/js/small-labels.js?v=1.7.2" defer></script>
-<script src="./assets/js/party-consensus.js?v=1.7.2" defer></script>
-<script src="./assets/js/gemini-config.js?v=1.7.2" defer></script>
-<script src="./assets/js/gemini-import.js?v=1.7.2" defer></script>
-<script src="./assets/js/image-import.js?v=1.7.2" defer></script>
-<script src="./assets/js/startup.js?v=1.7.2" defer></script>
+<script src="./assets/js/boss-model.js?v=2.0.1" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.0.1"></script>
+<script src="./assets/js/characters.js?v=2.0.1" defer></script>
+<script src="./assets/js/simulation.js?v=2.0.1" defer></script>
+<script src="./assets/js/roster-model.js?v=2.0.1" defer></script>
+<script src="./assets/js/stage.js?v=2.0.1" defer></script>
+<script src="./assets/js/roster.js?v=2.0.1" defer></script>
+<script src="./assets/js/level-label.js?v=2.0.1" defer></script>
+<script src="./assets/js/card-row.js?v=2.0.1" defer></script>
+<script src="./assets/js/small-labels.js?v=2.0.1" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.0.1" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.0.1" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.0.1" defer></script>
+<script src="./assets/js/image-import.js?v=2.0.1" defer></script>
+<script src="./assets/js/startup.js?v=2.0.1" defer></script>
 </body>
 </html>

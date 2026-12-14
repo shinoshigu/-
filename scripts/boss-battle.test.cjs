@@ -26,21 +26,37 @@ test('開幕×3でも全敗した場合に敗北時のダメージを取得で�
   assert.ok(report.strategies.every(plan=>plan.wins===0));
 });
 
-test('ツクヨミの最高は2人戦だけに実測HPを使い、1人戦では手動入力が必要',()=>{
+test('ツクヨミの全難易度とゼロの最高に人数別のHPを使い、未実測値を推定として扱う',()=>{
   const profile=M.bosses.tsukuyomi;
-  assert.deepEqual(profile.difficulties[3].hp,[null,9_669_375,null,null]);
-  assert.equal(M.bosses.typeZero.difficulties[3].hp[0],3_979_800);
+  assert.deepEqual(profile.difficulties.map(d=>d.hp),[
+    [210_000,420_000,630_000,840_000],
+    [525_000,1_050_000,1_575_000,2_100_000],
+    [1_720_000,3_448_600,5_177_200,6_905_800],
+    [5_062_500,9_669_375,14_276_250,18_883_125],
+  ]);
+  assert.deepEqual(profile.difficulties.map(d=>d.estimated),[
+    [false,true,true,false],
+    [false,true,true,false],
+    [false,true,true,false],
+    [false,false,true,false],
+  ]);
+  const zero=M.bosses.typeZero.difficulties[3];
+  assert.deepEqual(zero.hp,[4_020_000,7_597_800,11_175_600,14_753_400]);
+  assert.deepEqual(zero.estimated,[true,false,true,false]);
   const enemiesFor = players => profile.difficulties.map(({hp},i)=>({
     hp:hp[players-1],damage:B.enemyHit(i,profile.highestDamage),
   }));
   const reportIndexes = bosses => Array.from(B.forecast({
     ...input([unit(100,1e7)]),bosses,rollTargets:[null],hitRolls:[null],
   })).filter(Boolean).map(report=>report.difficulty);
-  assert.deepEqual(reportIndexes(enemiesFor(2)),[3]);
-  const solo = enemiesFor(1);
-  assert.deepEqual(reportIndexes(solo),[]);
-  solo[3].hp=1000;
-  assert.deepEqual(reportIndexes(solo),[3]);
+  for (const players of [1,2,3,4]) {
+    assert.deepEqual(reportIndexes(enemiesFor(players)),[0,1,2,3]);
+  }
+  const unmeasured = enemiesFor(3);
+  unmeasured[2].hp=null;
+  assert.deepEqual(reportIndexes(unmeasured),[0,1,3]);
+  unmeasured[2].hp=1000;
+  assert.deepEqual(reportIndexes(unmeasured),[0,1,2,3]);
 });
 
 test('ツクヨミはボス戦で与ダメージの1%を自身だけ回復する',()=>{

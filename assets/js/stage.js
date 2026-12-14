@@ -44,6 +44,7 @@ function initializeMoncolleStage(rules) {
   });
   const emptyState = () => ({
     chars: Array.from({ length: stagePartySize }, emptyChar),
+    roster: [],
     rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
   });
 
@@ -86,6 +87,7 @@ function initializeMoncolleStage(rules) {
     const savedPremiumRate = Number(obj.premiumRate);
     return {
       chars,
+      roster: normalizeOwnedRoster(obj.roster, rules),
       rebirth: String(obj.rebirth ?? 0),
       skill: String(Number.isFinite(savedSkill) ? Math.min(4.75, Math.max(1, savedSkill)) : 4.75),
       target: String(obj.target ?? 0),
@@ -398,9 +400,9 @@ function initializeMoncolleStage(rules) {
     $('status').textContent = t('計算中…');
     computeTimer = setTimeout(() => compute(generation), 220);
   }
-  function save() {
+  function save(recalculate = true) {
     try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch (_) {}
-    scheduleCompute();
+    if (recalculate) scheduleCompute();
   }
 
   charsEl.addEventListener('input', event => {
@@ -520,30 +522,71 @@ function initializeMoncolleStage(rules) {
   });
   $('reset').addEventListener('click', () => {
     if (!confirm(t('入力を初期状態に戻しますか？'))) return;
-    state = emptyState(); imageReviews = []; showAllGem = showAllFeed = showAllCombined = false;
+    state = { ...emptyState(), roster: state.roster }; imageReviews = []; showAllGem = showAllFeed = showAllCombined = false;
     $('toggleGem').textContent = t('全75ステージを表示');
     $('toggleFeed').textContent = t('全30ステージを表示');
     $('toggleCombined').textContent = t('全75ステージを表示');
     selectRankingTab('gem');
     renderInputs(); save();
+    window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '1.7.2', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.0.1', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v1.7.2-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.0.1-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', async event => {
     const file = event.target.files[0];
     if (!file) return;
-    try { state = validate(JSON.parse(await file.text())); imageReviews = []; renderInputs(); save(); }
+    try {
+      const imported = JSON.parse(await file.text());
+      const next = validate(imported);
+      if (!Object.hasOwn(imported, 'roster')) next.roster = state.roster;
+      state = next;
+      imageReviews = [];
+      renderInputs();
+      save();
+      window.dispatchEvent(new Event('moncolle-roster-state'));
+    }
     catch (error) { alert(t`読み込みに失敗しました：${error.message}`); }
     event.target.value = '';
   });
 
   window.moncolleCalculator = {
     attackAtLevel, supportsLimitBreak, categoryLabels: CATEGORY_LABELS,
+    ownedParty: {
+      get: () => state.roster,
+      set(items) {
+        state.roster = normalizeOwnedRoster(items, rules);
+        save(false);
+      },
+      recommend(items, goal, isCurrent) {
+        const settings = { rebirth: Number(state.rebirth), skill: Number(state.skill), premiumRate: Number(state.premiumRate) };
+        if (!Number.isInteger(settings.rebirth) || settings.rebirth < 0 || settings.rebirth > 627 ||
+            !Number.isFinite(settings.skill) || settings.skill < 1 || settings.skill > 4.75 ||
+            !Number.isFinite(settings.premiumRate) || settings.premiumRate < 0 || settings.premiumRate > 25) {
+          return { invalidSettings: true };
+        }
+        return recommendOwnedParty(items, {
+          rules, simulation: { stageCount, MODEL, estimate, rankStages, gemMultiplier, foodRates },
+          size: stagePartySize, slotCost: stageSlotCost, goal, isCurrent,
+          settings,
+          yieldToBrowser: () => new Promise(resolve => setTimeout(resolve, 0)),
+        });
+      },
+      apply(items) {
+        const chars = packOwnedParty(items, stagePartySize, stageSlotCost);
+        if (!chars) return false;
+        state.chars = chars.map(item => item ? normalizeChar(item) : emptyChar());
+        imageReviews = [];
+        renderCharacterRows();
+        save();
+        return true;
+      },
+      formatHourly, formatCount, slotCost: stageSlotCost,
+    },
     catalog: CATALOG.map(entry => ({
       id: entry.id,
       no: entry.no || null,
@@ -605,4 +648,4 @@ function initializeMoncolleStage(rules) {
   scheduleCompute();
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { stagePartyLayout };
+if (typeof module === 'object' && module.exports) module.exports = { stagePartyLayout, stageSlotCost };

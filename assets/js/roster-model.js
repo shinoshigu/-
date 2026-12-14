@@ -1,0 +1,116 @@
+function normalizeOwnedRoster(items, rules) {
+  if (!Array.isArray(items)) return [];
+  const bounded = (value, min, max) => Math.min(max, Math.max(min, Math.round(Number(value) || min)));
+  return items.flatMap(item => {
+    const entry = rules.CATALOG_BY_ID[item?.catalogId];
+    if (!entry) return [];
+    const { id: catalogId, category } = entry;
+    const mutation = Object.hasOwn(rules.MUTATIONS[category] || {}, item.mutation) ? item.mutation : 'normal';
+    return [{
+      catalogId, category, mutation, level: bounded(item.level, 1, 150),
+      limitBreak: rules.supportsLimitBreak(category) ? bounded(item.limitBreak, 0, 10) : 0,
+    }];
+  });
+}
+
+function packOwnedParty(items, size, slotCost) {
+  const slots = [];
+  for (const item of items) {
+    const cost = slotCost(item);
+    if (slots.length + cost > size) return null;
+    slots.push(item);
+    for (let reserved = 1; reserved < cost; reserved++) slots.push(null);
+  }
+  while (slots.length < size) slots.push(null);
+  return slots;
+}
+
+async function recommendOwnedParty(items, options) {
+  const { rules, simulation, size, slotCost, goal, settings, yieldToBrowser, isCurrent } = options;
+  const { estimate, rankStages, gemMultiplier, foodRates, stageCount, MODEL } = simulation;
+  const { rebirth, skill, premiumRate } = settings;
+  const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
+  const combatScore = party => party.reduce((sum, unit) => {
+    const targets = unit.character === 'tsukuyomi' ? 3 : 1;
+    return sum + targets * unit.power / rules.ATTACK_PERIODS[unit.type];
+  }, 0);
+  const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak].join('/');
+  const counts = new Map();
+  const roster = normalizeOwnedRoster(items, rules).filter(item => {
+    const key = compactKey(item);
+    const quantity = (counts.get(key) || 0) + 1;
+    counts.set(key, quantity);
+    return quantity * slotCost(item) <= size;
+  }).map(item => ({
+    item, key: compactKey(item), score: combatScore(resolve([item])),
+  })).sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
+
+  const heuristics = party => {
+    const gem = gemMultiplier(party, 61, 4.75);
+    const { dropRate } = foodRates(party, premiumRate);
+    const bonus = goal === 'feed' ? dropRate : goal === 'combined' ? Math.sqrt(gem * dropRate) : gem;
+    return combatScore(party) * bonus;
+  };
+
+  // Keep several different compositions for each slot count, including weaker support units.
+  // Each pass reads only smaller states from before this copy was considered.
+  const width = 12;
+  const frontier = Array.from({ length: size + 1 }, () => new Map());
+  frontier[0].set('', { items: [], key: '', score: 0 });
+  for (const { item, key } of roster) {
+    const cost = slotCost(item);
+    for (let used = size - cost; used >= 0; used--) {
+      const expanded = new Map(frontier[used + cost]);
+      for (const candidate of frontier[used].values()) {
+        const nextKey = candidate.key + '|' + key;
+        if (expanded.has(nextKey)) continue;
+        const team = [...candidate.items, item];
+        expanded.set(nextKey, { items: team, key: nextKey, score: heuristics(resolve(team)) });
+      }
+      const kept = [...expanded.values()].sort((a, b) => b.score - a.score).slice(0, width);
+      frontier[used + cost] = new Map(kept.map(candidate => [candidate.key, candidate]));
+    }
+  }
+  const candidates = frontier.slice(1).flatMap(group => [...group.values()])
+    .sort((a, b) => b.score - a.score).slice(0, width);
+  const score = row => goal === 'feed' ? row.foodHour
+    : goal === 'combined' ? Math.sqrt(row.gemValue) * Math.sqrt(row.foodHour) : row.gemValue;
+  const compare = (a, b) => score(b) - score(a) ||
+    (goal === 'feed' ? b.premiumHour - a.premiumHour : 0) || b.gemValue - a.gemValue || a.stage - b.stage;
+  const stages = Array.from({ length: stageCount }, (_, index) => index + 1);
+
+  async function evaluate(team, deep) {
+    const party = resolve(packOwnedParty(team, size, slotCost));
+    const rows = [];
+    for (const stage of stages) {
+      if (!isCurrent()) return null;
+      rows.push({ stage, ...estimate(stage, party, deep ? MODEL.runs : 1, deep ? MODEL.seconds : 120) });
+      if (stage % 5 === 0) await yieldToBrowser();
+    }
+    if (!isCurrent()) return null;
+    const result = rankStages(rows, gemMultiplier(party, rebirth, skill), foodRates(party, premiumRate));
+    const eligible = goal === 'gem' ? result.gemRows : result.feedRows;
+    const gemBonus = gemMultiplier(party, 61, 4.75);
+    const best = eligible.map(row => ({ ...row, gemValue: row.gemScore * gemBonus })).sort(compare)[0];
+    return { ...best, items: team };
+  }
+
+  const screened = [];
+  for (const candidate of candidates) {
+    const result = await evaluate(candidate.items, false);
+    if (!result) return null;
+    screened.push(result);
+  }
+  const ranked = [];
+  for (const result of screened.sort(compare).slice(0, 3)) {
+    const full = await evaluate(result.items, true);
+    if (!full) return null;
+    ranked.push(full);
+  }
+  const best = ranked.sort(compare)[0];
+  return best && { ...best, hasResult: score(best) > 0 };
+}
+
+if (typeof module === 'object' && module.exports) {
+  module.exports = { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty };
+}

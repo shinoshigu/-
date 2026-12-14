@@ -7,22 +7,31 @@
     yamata:70, lovril:70, jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
     tsukuyomi:81,
   });
+  function hpByPlayers(soloHp, addedPlayerPercent) {
+    const addedPlayerHp = soloHp * addedPlayerPercent / 100;
+    return [0,1,2,3].map(addedPlayers => soloHp + addedPlayers * addedPlayerHp);
+  }
   const difficulties = [
     {name:'初級', en:'Beginner', hp:[147000,294000,441000,588000], estimated:[false,true,false,true], voteThreshold:2874},
     {name:'中級', en:'Intermediate', hp:[390000,780000,1170000,1560000], estimated:[false,false,false,true], voteThreshold:6045},
     {name:'上級', en:'Advanced', hp:[1330000,2666650,4003300,5339950], estimated:[false,false,false,false], voteThreshold:14901},
-    {name:'最高', en:'Highest', hp:[3979800,7521822,11063844,14753400], estimated:[false,false,false,false], voteThreshold:36000},
+    {name:'最高', en:'Highest', hp:hpByPlayers(4_020_000,89), estimated:[true,false,true,false], voteThreshold:36000},
   ];
   const tsukuyomiThresholds = [3210,6618,16389,36626];
+  const tsukuyomiHp = [
+    hpByPlayers(210_000,100),
+    hpByPlayers(525_000,100),
+    hpByPlayers(1_720_000,100.5),
+    hpByPlayers(5_062_500,91),
+  ];
   const bosses = {
     typeZero: {name:'タイプ・ゼロ', en:'Type-ZERO', difficulties, highestDamage:3700, votePlayers:3},
     tsukuyomi: {
       name:'ツクヨミ', en:'Tsukuyomi', highestDamage:3050, damageEstimated:true, votePlayers:2,
       difficulties: difficulties.map(({name,en}, index) => ({
         name, en, voteThreshold:tsukuyomiThresholds[index],
-        // Highest, 2 players: 9,572,682 / 9,669,375 / 9,766,069 observed.
-        hp: index === 3 ? [null,9669375,null,null] : [null,null,null,null],
-        estimated: [false,false,false,false],
+        hp: tsukuyomiHp[index],
+        estimated: [false,index !== 3,true,false],
       })),
     },
   };
