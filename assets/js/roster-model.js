@@ -13,6 +13,27 @@ function normalizeOwnedRoster(items, rules) {
   });
 }
 
+const ownedRosterKey = 'moncolle-owned-roster-v1';
+
+function ownedRosterStorage(rules) {
+  return {
+    get(fallback = []) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(ownedRosterKey));
+        if (Array.isArray(saved)) return normalizeOwnedRoster(saved, rules);
+        const legacy = JSON.parse(localStorage.getItem('stage-calculator-v19'));
+        if (Array.isArray(legacy?.roster)) return normalizeOwnedRoster(legacy.roster, rules);
+      } catch {}
+      return fallback;
+    },
+    set(items) {
+      const roster = normalizeOwnedRoster(items, rules);
+      try { localStorage.setItem(ownedRosterKey, JSON.stringify(roster)); } catch {}
+      return roster;
+    },
+  };
+}
+
 function packOwnedParty(items, size, slotCost) {
   const slots = [];
   for (const item of items) {
@@ -26,7 +47,7 @@ function packOwnedParty(items, size, slotCost) {
 }
 
 async function recommendOwnedParty(items, options) {
-  const { rules, simulation, size, slotCost, goal, settings, yieldToBrowser, isCurrent } = options;
+  const { rules, simulation, size, slotCost, goal, sevenMonsters, settings, yieldToBrowser, isCurrent } = options;
   const { estimate, rankStages, gemMultiplier, foodRates, stageCount, MODEL } = simulation;
   const { rebirth, skill, premiumRate } = settings;
   const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
@@ -37,6 +58,7 @@ async function recommendOwnedParty(items, options) {
   const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak].join('/');
   const counts = new Map();
   const roster = normalizeOwnedRoster(items, rules).filter(item => {
+    if (sevenMonsters && slotCost(item) !== 1) return false;
     const key = compactKey(item);
     const quantity = (counts.get(key) || 0) + 1;
     counts.set(key, quantity);
@@ -71,8 +93,10 @@ async function recommendOwnedParty(items, options) {
       frontier[used + cost] = new Map(kept.map(candidate => [candidate.key, candidate]));
     }
   }
-  const candidates = frontier.slice(1).flatMap(group => [...group.values()])
-    .sort((a, b) => b.score - a.score).slice(0, width);
+  if (sevenMonsters && frontier[size].size === 0) {
+    return { message: '7体で編成するには、1枠のキャラが7体必要です。' };
+  }
+  const candidates = [...(frontier.slice(1).findLast(group => group.size)?.values() || [])];
   const score = row => goal === 'feed' ? row.foodHour
     : goal === 'combined' ? Math.sqrt(row.gemValue) * Math.sqrt(row.foodHour) : row.gemValue;
   const compare = (a, b) => score(b) - score(a) ||

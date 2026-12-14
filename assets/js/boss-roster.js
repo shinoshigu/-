@@ -1,0 +1,133 @@
+async function recommendBossRoster(items, { battle, baseJob, difficulty, resolve, synergyIds, isCurrent, pause }) {
+  const boss = baseJob.bosses[difficulty];
+  const dice = baseJob.rollTargets.map((threshold, team) => {
+    if (threshold == null) return 'random';
+    const hitRoll = baseJob.hitRolls[team];
+    return hitRoll ? { threshold, hitRoll } : { threshold };
+  });
+  if (!(boss.hp > 0) || dice.some(setting => setting.threshold === 1 && setting.hitRoll > 1)) {
+    return { message: 'ボスHPと出目の設定を確認してください。' };
+  }
+
+  const quantity = new Map();
+  const roster = items.flatMap((item, index) => {
+    const [unit] = resolve([item]);
+    if (!(unit.attack > 0 && unit.hp > 0)) return [];
+    const key = [item.catalogId, item.level, item.mutation, item.limitBreak].join('/');
+    const count = (quantity.get(key) || 0) + 1;
+    quantity.set(key, count);
+    return count <= 3 ? [{ item, unit, index, key }] : [];
+  });
+  if (!roster.length) return { message: 'ボス戦のステータスが登録済みのキャラを追加してください。' };
+
+  function survivability(unit, dodgeBonus = 0, healRate = 0) {
+    if (!baseJob.flags.death) return 120;
+    const evade = baseJob.flags.evasion ? unit.evade + dodgeBonus : 0;
+    const damageRate = boss.damage * (2 + baseJob.specialFactor) / 18;
+    const incoming = damageRate * (1 - evade) - unit.hp * healRate;
+    return Math.min(120, Math.max(6, unit.hp / Math.max(1, incoming)));
+  }
+
+  // Keep strong attackers, durable units, and the components of registered synergies.
+  const pool = new Map();
+  const attack = unit => baseJob.flags.traits ? unit.expected : unit.attack;
+  const criteria = [
+    attack,
+    unit => attack(unit) * survivability(unit),
+    unit => survivability(unit),
+  ];
+  for (const score of criteria) {
+    const ranked = [...roster].sort((a, b) => score(b.unit) - score(a.unit));
+    for (const copy of ranked.slice(0, 8)) pool.set(copy.index, copy);
+    const bestSupport = new Map();
+    for (const copy of ranked) {
+      const id = copy.item.catalogId;
+      const role = synergyIds.has(id) ? id : copy.unit.trait;
+      if ((synergyIds.has(id) || ['jk', 'heal', 'tsukuyomi'].includes(role)) && !bestSupport.has(role)) {
+        bestSupport.set(role, copy);
+      }
+    }
+    for (const copy of bestSupport.values()) pool.set(copy.index, copy);
+  }
+  const copies = [...pool.values()].sort((a, b) => a.index - b.index);
+  const selection = Math.min(3, copies.length);
+  const shortlists = criteria.map(() => []);
+  const seen = new Set();
+  let visited = 0;
+  function* teams(start, team) {
+    if (team.length === selection) {
+      yield team;
+      return;
+    }
+    const remaining = selection - team.length;
+    for (let i = start; i <= copies.length - remaining; i++) {
+      yield* teams(i + 1, [...team, copies[i]]);
+    }
+  }
+  for (const team of teams(0, [])) {
+    if (!isCurrent()) return null;
+    const key = team.map(copy => copy.key).sort().join('|');
+    if (!seen.has(key)) {
+      seen.add(key);
+      const items = team.map(copy => copy.item);
+      const units = resolve(items);
+      const dodge = baseJob.flags.traits && units.some(unit => unit.trait === 'jk') ? baseJob.traits.jkDodge : 0;
+      const heals = baseJob.flags.traits && baseJob.flags.heal;
+      const healer = units.some(unit => unit.trait === 'heal');
+      const healing = heals && healer ? baseJob.traits.healFraction / baseJob.traits.healInterval : 0;
+      const lifetime = unit => survivability(unit, dodge, healing +
+        (heals && unit.trait === 'tsukuyomi' ? unit.attack / unit.hp * baseJob.traits.tsukuyomiLifeSteal / 2 : 0));
+      const teamScore = [
+        units.reduce((sum, unit) => sum + attack(unit), 0),
+        units.reduce((sum, unit) => sum + attack(unit) * lifetime(unit), 0),
+        units.reduce((sum, unit) => sum + attack(unit) * Math.sqrt(lifetime(unit)), 0),
+      ];
+      shortlists.forEach((list, index) => {
+        const score = teamScore[index];
+        if (list.length === 10 && score <= list.at(-1).score) return;
+        list.push({ key, items, units, score });
+        list.sort((a, b) => b.score - a.score);
+        if (list.length > 10) list.pop();
+      });
+    }
+    if (++visited % 250 === 0) await pause();
+  }
+
+  const unique = new Map(shortlists.flat().map(team => [team.key, team]));
+  const allies = baseJob.units.filter(unit => unit.team !== 0);
+  const compare = (a, b) => b.wins - a.wins ||
+    (a.median ?? Infinity) - (b.median ?? Infinity) || b.damage - a.damage || a.key.localeCompare(b.key);
+  async function evaluate(team, trials) {
+    const job = { ...baseJob, units: [...team.units, ...allies], allyDice: dice.slice(1) };
+    const times = [];
+    let damage = 0;
+    for (let trial = 0; trial < trials; trial++) {
+      if (!isCurrent()) return null;
+      const seed = baseJob.seed + Math.imul(trial + 1, 0x9e3779b1) + Math.imul(difficulty + 1, 0x85ebca6b);
+      const result = battle.simulate(job, boss, dice[0], battle.random(seed >>> 0));
+      if (result.outcome === 'win') times.push(result.time);
+      damage += result.damage;
+      if ((trial + 1) % 64 === 0) await pause();
+    }
+    times.sort((a, b) => a - b);
+    const mid = Math.floor(times.length / 2);
+    const median = !times.length ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
+    return { ...team, wins: times.length, median, damage: damage / trials, rate: times.length / trials };
+  }
+
+  const screened = [];
+  for (const team of unique.values()) {
+    const score = await evaluate(team, 48);
+    if (!score) return null;
+    screened.push(score);
+  }
+  const finalists = [];
+  for (const team of screened.sort(compare).slice(0, 4)) {
+    const score = await evaluate(team, baseJob.trials);
+    if (!score) return null;
+    finalists.push(score);
+  }
+  return finalists.sort(compare)[0];
+}
+
+if (typeof module === 'object' && module.exports) module.exports = recommendBossRoster;

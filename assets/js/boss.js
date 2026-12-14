@@ -14,6 +14,7 @@
     highestDamage:profile.highestDamage, stepDown:defaults.stepDown, specialFactor:defaults.specialFactor, overrides:{},
   });
   let rules,state,activeTeam=0,activeDifficulty=M.difficulties.length-1,currentJob,jobKey='',reports=[],strategies=[],timedReports=[],timer,worker,workerUrl='';
+  let invalidateRoster;
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id], saved=rules.savedCategory(c);
@@ -123,10 +124,13 @@ function renderDifficultyTabs() {
   $('difficulty-tabs').innerHTML=bossProfile().difficulties.map((d,i)=>
     `<button type="button" id="difficulty-${i}" role="tab" data-difficulty="${i}" aria-controls="results">${title(d)}</button>`
   ).join('');
+  const choices=bossProfile().difficulties.map((d,i)=>new Option(title(d),i));
+  $('roster-goal').replaceChildren(...choices);
   syncDifficultyTabs();
 }
 
 function syncDifficultyTabs() {
+  $('roster-goal').value=String(activeDifficulty);
   for (const button of $('difficulty-tabs').children) {
     const selected=Number(button.dataset.difficulty)===activeDifficulty;
     button.setAttribute('aria-selected',String(selected));
@@ -320,7 +324,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.0.2';
+    let url='../assets/js/boss-battle.js?v=2.1.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -330,6 +334,73 @@ function startForecast(job,key) {
     worker.onerror=event=>{event.preventDefault();fallback();};
     worker.postMessage(job);
   } catch {fallback();}
+}
+
+function initializeBossRoster() {
+  const storage = ownedRosterStorage(rules);
+  let roster = storage.get();
+  function set(items) {
+    roster = storage.set(items);
+  }
+  const refresh = () => window.dispatchEvent(new Event('moncolle-roster-state'));
+
+  window.addEventListener('storage', event => {
+    if (event.key !== ownedRosterKey) return;
+    roster = storage.get();
+    refresh();
+  });
+  $('roster-import-controls').hidden = location.protocol !== 'file:';
+  $('roster-import').addEventListener('click', () => $('roster-import-file').click());
+  $('roster-import-file').addEventListener('change', async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      const { roster: imported } = JSON.parse(await file.text());
+      if (!Array.isArray(imported)) throw Error('Invalid roster');
+      set(imported);
+      refresh();
+      $('roster-import-status').textContent = tr('手持ちを読み込みました。', 'Collection imported.');
+    } catch {
+      $('roster-import-status').textContent = tr('手持ちが保存された設定JSONを選んでください。', 'Select a settings JSON file with a saved collection.');
+    }
+    event.target.value = '';
+  });
+
+  invalidateRoster = initializeMoncolleRoster(rules, {
+    iconBase: '../icon/',
+    get: () => roster,
+    set,
+    recommend(items, goal, isCurrent) {
+      const traitsEnabled = state.flags.traits;
+      const resolve = slots => M.raidParty(slots, rules, 0, traitsEnabled);
+      // Keep the configured own dice strategy even if the manual own party is empty.
+      const baseJob = {
+        ...currentJob,
+        rollTargets: [state.rollTargets[0], ...currentJob.rollTargets.slice(1)],
+      };
+      const synergyIds = new Set(['mikon', 'ponja', ...Object.keys(M.trioEquivalents)]);
+      return recommendBossRoster(items, {
+        battle: B, baseJob, difficulty: Number(goal), resolve, synergyIds, isCurrent,
+        pause: () => new Promise(resolve => setTimeout(resolve, 0)),
+      });
+    },
+    summary({ items, rate, median, damage }) {
+      const basic = tr(items.length + '体 · 推定勝率 ' + chance(rate), items.length + ' monsters · Est. win rate ' + chance(rate));
+      return median === null
+        ? basic + tr(' · 平均与ダメージ ' + fmt(damage), ' · Mean damage ' + fmt(damage))
+        : basic + tr(' · 討伐時間の中央値 ' + duration(median), ' · Median clear time ' + duration(median));
+    },
+    apply(items) {
+      state.chars = [0, 1, 2].map(index => items[index] ? normalize(items[index]) : blank());
+      activeTeam = 0;
+      renderRows();
+      update();
+      return true;
+    },
+  }, () => {
+    $('boss-roster-box').open = false;
+    $('raid-party-heading').focus();
+  });
 }
 
 function update() {
@@ -355,6 +426,9 @@ function update() {
   $('raid-stats').textContent=tr(`入力編成の基礎DPS ${fmt(base)} ／ 特性込み ${fmt(traitDps)} ／ 出目・追加火力込み ${fmt(raidDps)}`,
     `Base raid DPS ${fmt(base)} / with traits ${fmt(traitDps)} / including dice and extra DPS ${fmt(raidDps)}`);
   const profile=bossProfile();
+  const bossName = $('raid-boss').selectedOptions[0]?.textContent || '';
+  $('roster-raid-scope').textContent = tr(bossName + ' · ' + state.players + '人 · 自分の最大3体',
+    bossName + ' · ' + state.players + ' player(s) · Up to 3 of your monsters');
   $('vote-guide').hidden=state.players!==profile.votePlayers||!own.attack;
   const vote=profile.difficulties.filter(d=>own.attack>=d.voteThreshold).at(-1);
   const beginner=fmt(profile.difficulties[0].voteThreshold);
@@ -362,6 +436,7 @@ function update() {
   const job=buildJob(parties,other);
   const key=JSON.stringify(job);
   if (jobKey!==key) {
+    invalidateRoster?.();
     cancelWork();jobKey=key;currentJob=job;reports=Array(4).fill(null);strategies=Array(4).fill(null);timedReports=Array(4).fill(null);
     if (job.units.length && job.bosses.some(enemy=>enemy.hp>0)) timer=setTimeout(()=>startForecast(job,key),100);
   }
@@ -433,8 +508,9 @@ function update() {
       update();
     });
     function showDifficulty(index) {
-      activeDifficulty=index;syncDifficultyTabs();renderForecast();
+      activeDifficulty=index;syncDifficultyTabs();invalidateRoster?.();renderForecast();
     }
+    $('roster-goal').addEventListener('change', event => showDifficulty(Number(event.target.value)));
     tabs.addEventListener('click',ev=>{
       const button=ev.target.closest('[role=tab]');
       if (button) showDifficulty(Number(button.dataset.difficulty));
@@ -509,6 +585,9 @@ function update() {
       ev.target.value=hpValue(index) ?? '';
     });
     $('reset-hp').addEventListener('click',()=>{for(let i=0;i<M.difficulties.length;i++)delete bossSettings().overrides[hpKey(i)];renderHp();update();});
-    window.addEventListener('moncolle-language',localize);localize();$('startup-status').hidden=true;
+    localize();
+    initializeBossRoster();
+    window.addEventListener('moncolle-language',localize);
+    $('startup-status').hidden=true;
   }catch(error){console.error(error);$('startup-status').textContent=t('計算機を起動できませんでした。{0}',error.message);}
 })();

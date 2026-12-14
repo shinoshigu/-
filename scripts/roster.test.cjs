@@ -7,7 +7,7 @@ const { stagePartyLayout, stageSlotCost } = require('../assets/js/stage.js');
 const { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty } = require('../assets/js/roster-model.js');
 
 test('図鑑の各キャラに同じIDの画像がある', () => {
-  const icons = fs.readdirSync(path.join(__dirname, '../assets/icons')).sort();
+  const icons = fs.readdirSync(path.join(__dirname, '../icon')).sort();
   assert.deepEqual(icons, rules.CATALOG.map(entry => entry.id + '.png').sort());
 });
 
@@ -46,4 +46,55 @@ test('同じ8体のうち7体まで選び、比較した候補を実際のステ
     simulation.foodRates(party, settings.premiumRate));
   assert.equal(result.hour, rank.gemRows[0].hour);
   assert.equal(await recommendOwnedParty(items, { ...options, isCurrent: () => false }), null);
+});
+
+test('ツクヨミ3体は6枠になり、7体指定では1枠のキャラ7体を選ぶ', async () => {
+  const simulation = require('../assets/js/simulation.js')(rules);
+  const options = {
+    rules, simulation, size: 7, slotCost: stageSlotCost,
+    goal: 'gem', settings: { rebirth: 61, skill: 4.75, premiumRate: 25 },
+    yieldToBrowser: async () => {}, isCurrent: () => true,
+  };
+  const tsukuyomi = Array.from({ length: 3 }, () => ({ catalogId: 'tsukuyomi', level: 150 }));
+  const normal = Array.from({ length: 7 }, () => ({ catalogId: 'n80', level: 150, mutation: 'rainbow' }));
+  const mixed = await recommendOwnedParty([...tsukuyomi, normal[0]], options);
+  assert.equal(mixed.items.length, 4);
+  assert.equal(mixed.items.reduce((sum, item) => sum + stageSlotCost(item), 0), 7);
+  const exact = await recommendOwnedParty([...tsukuyomi, ...normal], { ...options, sevenMonsters: true });
+  assert.equal(exact.items.length, 7);
+  assert.ok(exact.items.every(item => item.catalogId === 'n80'));
+  assert.ok((await recommendOwnedParty(tsukuyomi, { ...options, sevenMonsters: true })).message);
+});
+
+test('ボス戦は自分の実在する個体3体までを、味方も含めた勝率で評価する', async () => {
+  const battle = require('../assets/js/boss-battle.js');
+  const model = require('../assets/js/boss-model.js');
+  const recommend = require('../assets/js/boss-roster.js');
+  const roster = normalizeOwnedRoster([
+    { catalogId: 'n01', level: 1 },
+    { catalogId: 'n80', level: 150, mutation: 'rainbow' },
+    { catalogId: 'n80', level: 149, mutation: 'rainbow' },
+    { catalogId: 'tsukuyomi', level: 150, limitBreak: 10 },
+  ], rules);
+  const resolve = items => model.raidParty(items, rules, 0);
+  const ally = model.raidParty([roster[1]], rules, 1)[0];
+  const baseJob = {
+    bosses: [{ hp: 144000, damage: 1000 }],
+    units: [ally], otherDps: 0, specialFactor: 2, trials: 100, seed: 196,
+    traits: { healInterval: 30 }, flags: { death: true },
+    rollTargets: [3, 3], hitRolls: [1, 1],
+  };
+  const options = { battle, baseJob, difficulty: 0, resolve, synergyIds: new Set(),
+    isCurrent: () => true, pause: async () => {},
+  };
+  const result = await recommend(roster, options);
+  assert.deepEqual(result.items, roster.slice(1));
+  assert.equal(result.rate, 1);
+  const actual = battle.simulate({ ...baseJob, units: [...resolve(result.items), ally], allyDice: [3] },
+    baseJob.bosses[0], 3, battle.random(196));
+  assert.equal(result.median, actual.time);
+  const solo = await recommend([roster[0]], { ...options, baseJob: { ...baseJob, units: [], rollTargets: [1] } });
+  assert.deepEqual(solo.items, [roster[0]]);
+  assert.equal(solo.rate, 0);
+  assert.equal(await recommend(roster, { ...options, isCurrent: () => false }), null);
 });

@@ -104,6 +104,14 @@ function initializeMoncolleStage(rules) {
     if (stored) state = validate(JSON.parse(stored));
   } catch (_) {}
 
+  const rosterStorage = ownedRosterStorage(rules);
+  state.roster = rosterStorage.get(state.roster);
+  window.addEventListener('storage', event => {
+    if (event.key !== ownedRosterKey) return;
+    state.roster = rosterStorage.get();
+    window.dispatchEvent(new Event('moncolle-roster-state'));
+  });
+
   const $ = id => document.getElementById(id);
   const charsEl = $('chars');
   const fitsAt = (id, index) => id !== 'tsukuyomi' || index < stagePartySize - 1;
@@ -531,9 +539,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.0.2', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.1.0', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.0.2-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.1.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -543,7 +551,7 @@ function initializeMoncolleStage(rules) {
     try {
       const imported = JSON.parse(await file.text());
       const next = validate(imported);
-      if (!Object.hasOwn(imported, 'roster')) next.roster = state.roster;
+      next.roster = Object.hasOwn(imported, 'roster') ? rosterStorage.set(next.roster) : state.roster;
       state = next;
       imageReviews = [];
       renderInputs();
@@ -559,7 +567,7 @@ function initializeMoncolleStage(rules) {
     ownedParty: {
       get: () => state.roster,
       set(items) {
-        state.roster = normalizeOwnedRoster(items, rules);
+        state.roster = rosterStorage.set(items);
         save(false);
       },
       recommend(items, goal, isCurrent) {
@@ -572,6 +580,7 @@ function initializeMoncolleStage(rules) {
         return recommendOwnedParty(items, {
           rules, simulation: { stageCount, MODEL, estimate, rankStages, gemMultiplier, foodRates },
           size: stagePartySize, slotCost: stageSlotCost, goal, isCurrent,
+          sevenMonsters: $('roster-size').value === 'seven',
           settings,
           yieldToBrowser: () => new Promise(resolve => setTimeout(resolve, 0)),
         });
@@ -585,7 +594,13 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      formatHourly, formatCount, slotCost: stageSlotCost,
+      watch: ['rebirth', 'skill', 'premiumRate', 'roster-size'],
+      summary({ stage, hour, foodHour, items, hasResult }) {
+        const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
+        return hasResult
+          ? t('ステージ{0} · {1}体 · {2}/7枠 · {3} · 餌 {4}/時', stage, items.length, used, formatHourly(hour), formatCount(foodHour))
+          : t('指定した効率を計算できるステージなし · {0}体 · {1}/7枠', items.length, used);
+      },
     },
     catalog: CATALOG.map(entry => ({
       id: entry.id,

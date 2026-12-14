@@ -33,7 +33,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     image.alt = '';
     image.width = 261;
     image.height = 286;
-    image.src = './assets/icons/' + entry.id + '.png';
+    image.src = (store.iconBase || './icon/') + entry.id + '.png';
     if (lazy) image.loading = 'lazy';
     image.addEventListener('error', () => { image.hidden = true; });
     frame.append(fallback, image);
@@ -151,11 +151,8 @@ function initializeMoncolleRoster(rules, store, onApplied) {
 
   function renderResult() {
     if (!recommendation) return;
-    const { stage, hour, foodHour, items, hasResult } = recommendation;
-    const used = items.reduce((sum, item) => sum + store.slotCost(item), 0);
-    $('roster-summary').textContent = hasResult
-      ? t('ステージ{0} · {1}/7枠 · {2} · 餌 {3}/時', stage, used, store.formatHourly(hour), store.formatCount(foodHour))
-      : t('指定した効率を計算できるステージなし · {0}/7枠', used);
+    const { items } = recommendation;
+    $('roster-summary').textContent = store.summary(recommendation);
     $('roster-result-cards').replaceChildren(...items.map(item => {
       const entry = rules.CATALOG_BY_ID[item.catalogId];
       const card = element('li', 'roster-result-card');
@@ -220,6 +217,8 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       if (current !== generation) return;
       if (found?.invalidSettings) {
         message = '倍率・目標の入力範囲を確認してください。';
+      } else if (found?.message) {
+        message = found.message;
       } else if (found) {
         recommendation = found;
         renderResult();
@@ -239,7 +238,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   $('roster-apply').addEventListener('click', () => {
     if (recommendation && store.apply(recommendation.items)) onApplied();
   });
-  for (const id of ['rebirth','skill','premiumRate']) $(id).addEventListener('input', invalidate);
+  for (const id of store.watch || []) $(id).addEventListener('input', invalidate);
   search.addEventListener('input', renderCatalog);
   category.addEventListener('change', renderCatalog);
   goal.addEventListener('change', invalidate);
@@ -260,4 +259,5 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   }
   window.addEventListener('moncolle-language', localize);
   localize();
+  return invalidate;
 }
