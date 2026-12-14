@@ -1,4 +1,4 @@
-function initializeMoncolleRoster(rules, store) {
+function initializeMoncolleRoster(rules, store, onApplied) {
   const { t } = moncolleLocale;
   const $ = id => document.getElementById(id);
   const owned = $('owned-roster');
@@ -191,7 +191,11 @@ function initializeMoncolleRoster(rules, store) {
     renderOwned();
     renderCatalogCounts();
     invalidate();
-    (owned.querySelector(`[data-remove="${id}"]`) || catalog.querySelector(`[data-catalog-id="${id}"]`) || search).focus();
+    const disclosure = catalog.closest('details');
+    const fallback = disclosure.open
+      ? catalog.querySelector(`[data-catalog-id="${id}"]`) || search
+      : disclosure.querySelector('summary');
+    (owned.querySelector(`[data-remove="${id}"]`) || fallback).focus();
   });
   owned.addEventListener('change', event => {
     const field = event.target;
@@ -233,7 +237,7 @@ function initializeMoncolleRoster(rules, store) {
     }
   });
   $('roster-apply').addEventListener('click', () => {
-    if (recommendation && store.apply(recommendation.items)) $('party-heading').focus();
+    if (recommendation && store.apply(recommendation.items)) onApplied();
   });
   for (const id of ['rebirth','skill','premiumRate']) $(id).addEventListener('input', invalidate);
   search.addEventListener('input', renderCatalog);
