@@ -1,4 +1,4 @@
-async function recommendBossRoster(items, { battle, baseJob, difficulty, resolve, synergyIds, isCurrent, pause }) {
+async function recommendBossRoster(items, { battle, baseJob, difficulty, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
   const boss = baseJob.bosses[difficulty];
   const dice = baseJob.rollTargets.map((threshold, team) => {
     if (threshold == null) return 'random';
@@ -94,11 +94,11 @@ async function recommendBossRoster(items, { battle, baseJob, difficulty, resolve
   }
 
   const unique = new Map(shortlists.flat().map(team => [team.key, team]));
-  const allies = baseJob.units.filter(unit => unit.team !== 0);
+  const otherParties = baseJob.units.filter(unit => unit.team !== teamIndex);
   const compare = (a, b) => b.wins - a.wins ||
     (a.median ?? Infinity) - (b.median ?? Infinity) || b.damage - a.damage || a.key.localeCompare(b.key);
   async function evaluate(team, trials) {
-    const job = { ...baseJob, units: [...team.units, ...allies], allyDice: dice.slice(1) };
+    const job = { ...baseJob, units: [...team.units, ...otherParties], allyDice: dice.slice(1) };
     const times = [];
     let damage = 0;
     for (let trial = 0; trial < trials; trial++) {

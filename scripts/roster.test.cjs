@@ -97,4 +97,25 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
   assert.deepEqual(solo.items, [roster[0]]);
   assert.equal(solo.rate, 0);
   assert.equal(await recommend(roster, { ...options, isCurrent: () => false }), null);
+
+  const allySlots = roster.slice(1);
+  const resolveAlly = items => model.raidParty(items, rules, 1);
+  const previousAlly = resolveAlly([roster[0]])[0];
+  const own = resolve([roster[1]])[0];
+  const fixedParties = { ...baseJob, units: [own, previousAlly] };
+  const observedBattle = {
+    ...battle,
+    simulate(job, boss, dice, rng) {
+      assert.equal(job.units.length, 4);
+      assert.deepEqual(job.units.filter(unit => unit.team === 0), [own]);
+      assert.deepEqual(job.units.filter(unit => unit.team === 1), resolveAlly(allySlots));
+      assert.deepEqual(job.allyDice, [{ threshold: 3, hitRoll: 1 }]);
+      return battle.simulate(job, boss, dice, rng);
+    },
+  };
+  const allyResult = await recommend(allySlots, {
+    ...options, battle: observedBattle, baseJob: fixedParties, teamIndex: 1, resolve: resolveAlly,
+  });
+  assert.deepEqual(allyResult.items, allySlots);
+  assert.equal(allyResult.rate, 1);
 });

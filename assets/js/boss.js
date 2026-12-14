@@ -15,6 +15,7 @@
   });
   let rules,state,activeTeam=0,activeDifficulty=M.difficulties.length-1,currentJob,jobKey='',reports=[],strategies=[],timedReports=[],timer,worker,workerUrl='';
   let invalidateRoster;
+  const refreshRoster = () => window.dispatchEvent(new Event('moncolle-roster-state'));
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id], saved=rules.savedCategory(c);
@@ -97,7 +98,28 @@ function renderRollTargets() {
 function drawTabs() {
   $('team-tabs').innerHTML=Array.from({length:state.players},(_,i)=>
     `<button type="button" data-team="${i}" aria-pressed="${i===activeTeam}">${esc(teamName(i))}</button>`).join('');
-  $('team-note').textContent=state.players===1?'':tr('味方の名前を選んで3体まで入力できます。空欄の参加者はボスHPの人数に数え、火力は0として扱います。','Select an ally above to enter up to three monsters. Empty parties count toward boss HP and deal zero damage.');
+  $('team-note').textContent=state.players===1?'':tr('参加者ごとに3体まで編成できます。空欄の参加者はボスHPの人数に数え、火力は0として扱います。','Each player can field up to three monsters. Empty parties count toward boss HP and deal zero damage.');
+  const name=teamName(activeTeam);
+  $('owned-heading').textContent=tr(name+'の手持ち',activeTeam===0?'Your collection':name+'’s collection');
+  $('roster-apply').textContent=tr(name+'の編成に反映',activeTeam===0?'Apply to your party':'Apply to '+name+'’s party');
+  $('roster-import-controls').hidden=activeTeam!==0 || location.protocol!=='file:';
+}
+
+function syncPartyMode() {
+  const useRoster=$('party-input-mode').value==='roster';
+  closeCatalog();
+  $('chars').hidden=useRoster;
+  $('boss-roster-box').hidden=!useRoster;
+  invalidateRoster?.();
+}
+
+function selectTeam(index) {
+  if (index===activeTeam) return;
+  activeTeam=index;
+  renderRows();
+  refreshRoster();
+  $('team-tabs').querySelector('[data-team="'+index+'"]').focus();
+  update();
 }
 
 function buildJob(parties,other) {
@@ -324,7 +346,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.1.0';
+    let url='../assets/js/boss-battle.js?v=2.2.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -338,18 +360,20 @@ function startForecast(job,key) {
 
 function initializeBossRoster() {
   const storage = ownedRosterStorage(rules);
-  let roster = storage.get();
+  let ownRoster = storage.get();
+  const get = () => activeTeam===0 ? ownRoster : state.allyRosters[activeTeam-1];
   function set(items) {
-    roster = storage.set(items);
+    if (activeTeam===0) ownRoster = storage.set(items);
+    else {
+      state.allyRosters[activeTeam-1] = normalizeOwnedRoster(items, rules);
+      save();
+    }
   }
-  const refresh = () => window.dispatchEvent(new Event('moncolle-roster-state'));
-
   window.addEventListener('storage', event => {
     if (event.key !== ownedRosterKey) return;
-    roster = storage.get();
-    refresh();
+    ownRoster = storage.get();
+    if (activeTeam===0) refreshRoster();
   });
-  $('roster-import-controls').hidden = location.protocol !== 'file:';
   $('roster-import').addEventListener('click', () => $('roster-import-file').click());
   $('roster-import-file').addEventListener('change', async event => {
     const file = event.target.files[0];
@@ -357,8 +381,8 @@ function initializeBossRoster() {
     try {
       const { roster: imported } = JSON.parse(await file.text());
       if (!Array.isArray(imported)) throw Error('Invalid roster');
-      set(imported);
-      refresh();
+      ownRoster = storage.set(imported);
+      if (activeTeam===0) refreshRoster();
       $('roster-import-status').textContent = tr('手持ちを読み込みました。', 'Collection imported.');
     } catch {
       $('roster-import-status').textContent = tr('手持ちが保存された設定JSONを選んでください。', 'Select a settings JSON file with a saved collection.');
@@ -368,19 +392,25 @@ function initializeBossRoster() {
 
   invalidateRoster = initializeMoncolleRoster(rules, {
     iconBase: '../icon/',
-    get: () => roster,
+    get,
     set,
     recommend(items, goal, isCurrent) {
+      const teamIndex = activeTeam;
       const traitsEnabled = state.flags.traits;
-      const resolve = slots => M.raidParty(slots, rules, 0, traitsEnabled);
-      // Keep the configured own dice strategy even if the manual own party is empty.
+      const resolve = slots => M.raidParty(slots, rules, teamIndex, traitsEnabled);
+      // The suggested party fills this seat, even when it was empty in the manual setup.
+      const otherAllyIsEmpty = state.allies.slice(0,state.players-1).some((_,index) => {
+        const team = index+1;
+        return team!==teamIndex && !currentJob.units.some(unit=>unit.team===team);
+      });
       const baseJob = {
         ...currentJob,
-        rollTargets: [state.rollTargets[0], ...currentJob.rollTargets.slice(1)],
+        otherDps: otherAllyIsEmpty ? state.other : 0,
+        rollTargets: currentJob.rollTargets.map((value,team) => team===teamIndex ? state.rollTargets[team] : value),
       };
       const synergyIds = new Set(['mikon', 'ponja', ...Object.keys(M.trioEquivalents)]);
       return recommendBossRoster(items, {
-        battle: B, baseJob, difficulty: Number(goal), resolve, synergyIds, isCurrent,
+        battle: B, baseJob, difficulty: Number(goal), teamIndex, resolve, synergyIds, isCurrent,
         pause: () => new Promise(resolve => setTimeout(resolve, 0)),
       });
     },
@@ -391,14 +421,17 @@ function initializeBossRoster() {
         : basic + tr(' · 討伐時間の中央値 ' + duration(median), ' · Median clear time ' + duration(median));
     },
     apply(items) {
-      state.chars = [0, 1, 2].map(index => items[index] ? normalize(items[index]) : blank());
-      activeTeam = 0;
+      const slots = teamSlots(activeTeam);
+      for (let index=0; index<slots.length; index++) {
+        slots[index] = items[index] ? normalize(items[index]) : blank();
+      }
       renderRows();
       update();
       return true;
     },
   }, () => {
-    $('boss-roster-box').open = false;
+    $('party-input-mode').value = 'manual';
+    syncPartyMode();
     $('raid-party-heading').focus();
   });
 }
@@ -427,8 +460,8 @@ function update() {
     `Base raid DPS ${fmt(base)} / with traits ${fmt(traitDps)} / including dice and extra DPS ${fmt(raidDps)}`);
   const profile=bossProfile();
   const bossName = $('raid-boss').selectedOptions[0]?.textContent || '';
-  $('roster-raid-scope').textContent = tr(bossName + ' · ' + state.players + '人 · 自分の最大3体',
-    bossName + ' · ' + state.players + ' player(s) · Up to 3 of your monsters');
+  $('roster-raid-scope').textContent = tr(bossName + ' · ' + state.players + '人 · 最大3体',
+    bossName + ' · ' + state.players + ' player(s) · Up to 3 monsters');
   $('vote-guide').hidden=state.players!==profile.votePlayers||!own.attack;
   const vote=profile.difficulties.filter(d=>own.attack>=d.voteThreshold).at(-1);
   const beginner=fmt(profile.difficulties[0].voteThreshold);
@@ -450,6 +483,7 @@ function update() {
     rules=createMoncolleCharacters(data);state={settingsVersion:4,chars:Array.from({length:3},blank),players:1,other:0,boss:'typeZero',
       bossSettings:Object.fromEntries(Object.entries(M.bosses).map(([id,profile])=>[id,defaultBossSettings(profile)])),
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),
+      allyRosters:[[],[],[]],
       target:defaults.target,rollTargets:Array(4).fill(null),hitRolls:Array(4).fill(null),trials:defaults.trials,seed:defaults.seed,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
@@ -466,6 +500,7 @@ function update() {
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
+          state.allyRosters[i]=normalizeOwnedRoster(old.allyRosters?.[i],rules);
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;
         if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;
@@ -493,9 +528,10 @@ function update() {
       }
     } catch {}
     $('players').value=state.players;$('other').value=state.other;
+    $('party-input-mode').addEventListener('change',syncPartyMode);
     $('team-tabs').addEventListener('click',ev=>{
-      const button=ev.target.closest('[data-team]'); if (!button) return;
-      activeTeam=Number(button.dataset.team); renderRows(); update();
+      const button=ev.target.closest('[data-team]');
+      if (button) selectTeam(Number(button.dataset.team));
     });
     const tabs=$('difficulty-tabs');
     $('raid-boss').addEventListener('change',ev=>{
@@ -567,12 +603,21 @@ function update() {
       const value=Number(select.value);
       const i=Number(select.dataset.targetTeam);
       state.rollTargets[i]=B.multipliers.includes(value)?value:null;
+      invalidateRoster?.();
       const round=$('hit-roll-'+i);
       round.disabled=state.rollTargets[i]===null;
       if (round.disabled) {state.hitRolls[i]=null;round.value='';}
       update();
     });
-    $('players').addEventListener('change',()=>{state.players=bounded($('players').value,1,4);activeTeam=Math.min(activeTeam,state.players-1);renderRollTargets();renderRows();renderHp();update();});
+    $('players').addEventListener('change',()=>{
+      state.players=bounded($('players').value,1,4);
+      const nextTeam=Math.min(activeTeam,state.players-1);
+      const changedTeam=nextTeam!==activeTeam;
+      activeTeam=nextTeam;
+      renderRollTargets();renderRows();renderHp();
+      if (changedTeam) refreshRoster();
+      update();
+    });
     $('other').addEventListener('input',()=>{state.other=positive($('other').value);update();});
     $('hp-fields').addEventListener('input',ev=>{if(ev.target.dataset.hp==null)return;const v=positive(ev.target.value);if(v){bossSettings().overrides[hpKey(+ev.target.dataset.hp)]=v;update();}});
     $('hp-fields').addEventListener('change',ev=>{
@@ -587,6 +632,7 @@ function update() {
     $('reset-hp').addEventListener('click',()=>{for(let i=0;i<M.difficulties.length;i++)delete bossSettings().overrides[hpKey(i)];renderHp();update();});
     localize();
     initializeBossRoster();
+    syncPartyMode();
     window.addEventListener('moncolle-language',localize);
     $('startup-status').hidden=true;
   }catch(error){console.error(error);$('startup-status').textContent=t('計算機を起動できませんでした。{0}',error.message);}
