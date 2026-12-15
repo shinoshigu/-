@@ -360,7 +360,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.3.0';
+    let url='../assets/js/boss-battle.js?v=2.4.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -429,7 +429,7 @@ function initializeBossRoster() {
         pause: () => new Promise(resolve => setTimeout(resolve, 0)),
       });
     },
-    summary({ items, difficulty, rate, median, damage, targetRate }) {
+    summary({ items, difficulty, rate, median, damage, targetRate, highestRate, intactWinRate, hpP10 }) {
       const difficultyName = title(bossProfile().difficulties[difficulty]);
       const basic = difficultyName + ' · ' + tr(items.length + '体 · 推定勝率 ' + chance(rate),
         items.length + ' monsters · Est. win rate ' + chance(rate));
@@ -439,7 +439,12 @@ function initializeBossRoster() {
       const belowTarget = rate < targetRate
         ? tr('（目標 ' + chance(targetRate) + ' 未達）', ' (below ' + chance(targetRate) + ' target)')
         : '';
-      return basic + belowTarget + ' · ' + battleResult;
+      const stability = hpP10 === null ? '' : tr(
+        ' · 全員生存で勝利 ' + chance(intactWinRate) + ' · 勝利時の残HP（下位10%） ' + chance(hpP10),
+        ' · All survive and win ' + chance(intactWinRate) + ' · Remaining HP on wins (10th percentile) ' + chance(hpP10));
+      const highest = highestRate == null ? '' : tr(' · 最高の推定勝率 ' + chance(highestRate),
+        ' · Est. win rate on Highest ' + chance(highestRate));
+      return basic + belowTarget + stability + ' · ' + battleResult + highest;
     },
     apply(items) {
       const slots = teamSlots(activeTeam);
@@ -591,7 +596,7 @@ function update() {
         input.value=settings[k];
         if (k==='target' && settings[k]!==previous) {
           renderRosterGoal();
-          if ($('roster-goal').value==='auto') invalidateRoster?.();
+          invalidateRoster?.();
         }
         update();
       });

@@ -120,56 +120,74 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
   assert.equal(allyResult.rate, 1);
 });
 
-test('ボス戦の自動難易度は目標を満たす最上位を選び、未達時は勝率を優先する', async () => {
+test('ボス戦の自動難易度は最高を優先し、目標未達なら上級を表示する', async () => {
   const battle = require('../assets/js/boss-battle.js');
   const model = require('../assets/js/boss-model.js');
   const recommend = require('../assets/js/boss-roster.js');
   const roster = normalizeOwnedRoster([{ catalogId: 'n80', level: 150, mutation: 'rainbow' }], rules);
-
-  // Levels 0 and 1 are cleared, level 2 is missing a measured HP, and level 3 is unwinnable.
-  const bosses = [
-    { hp: 36000, damage: 1000 },
-    { hp: 72000, damage: 1000 },
-    { hp: null, damage: 1000 },
-    { hp: 1000000000, damage: 1000 },
-  ];
   const options = {
     battle, targetRate: 0.8, resolve: items => model.raidParty(items, rules, 0),
     synergyIds: new Set(), isCurrent: () => true, pause: async () => {},
     baseJob: {
-      bosses, units: [], otherDps: 0, specialFactor: 2, trials: 100, seed: 196,
+      bosses: [36000, 72000, 108000, 144000].map(hp => ({ hp, damage: 1000 })),
+      units: [], otherDps: 0, specialFactor: 2, trials: 100, seed: 196,
       traits: { healInterval: 30 }, flags: { death: true }, rollTargets: [3], hitRolls: [1],
     },
   };
   const automatic = await recommend(roster, options);
-  assert.equal(automatic.difficulty, 1);
+  assert.equal(automatic.difficulty, 3);
   assert.equal(automatic.rate, 1);
   assert.equal(automatic.targetRate, 0.8);
+  assert.equal(automatic.intactWinRate, 1);
+  assert.ok(automatic.hpP10 > 0.98 && automatic.hpP10 < 1);
 
-  const manual = await recommend(roster, { ...options, difficulty: 3 });
-  assert.equal(manual.difficulty, 3);
-  assert.equal(manual.rate, 0);
-  assert.equal(manual.targetRate, undefined);
-
-  const rates = [60, 70, 70, 30];
-  const trialsByDifficulty = new Map();
-  const available = bosses.map(boss => ({ ...boss, hp: boss.hp || 100000000 }));
-  const fallback = await recommend(roster, {
+  const recommendWithHp = (...values) => recommend(roster, {
     ...options,
-    battle: {
-      ...battle,
-      simulate(job, boss) {
-        const index = available.indexOf(boss);
-        const trial = trialsByDifficulty.get(index) || 0;
-        trialsByDifficulty.set(index, trial + 1);
-        const won = trial % 100 < rates[index];
-        return { outcome: won ? 'win' : 'loss', time: 2, damage: won ? boss.hp : 0 };
-      },
-    },
-    baseJob: { ...options.baseJob, bosses: available },
+    baseJob: { ...options.baseJob, bosses: values.map(hp => ({ hp, damage: 1000 })) },
   });
-  assert.equal(fallback.difficulty, 1);
-  assert.equal(fallback.rate, 0.7);
-  assert.equal(fallback.targetRate, 0.8);
+  const highFallback = await recommendWithHp(36000, 72000, 108000, 1000000000);
+  assert.equal(highFallback.difficulty, 2);
+  assert.equal(highFallback.rate, 1);
+  assert.equal(highFallback.highestRate, 0);
+
+  const bothUnlikely = await recommendWithHp(36000, 72000, 1000000000, 1000000000);
+  assert.equal(bothUnlikely.difficulty, 2);
+  assert.ok(bothUnlikely.rate < bothUnlikely.targetRate);
+  assert.equal(bothUnlikely.hpP10, null);
+
+  const manual = await recommend(roster, { ...options, difficulty: 0 });
+  assert.equal(manual.difficulty, 0);
+  assert.equal(manual.rate, 1);
   assert.equal(await recommend(roster, { ...options, isCurrent: () => false }), null);
+});
+
+test('目標勝率に届くボス編成では全員生存と残HPを優先する', async () => {
+  const recommend = require('../assets/js/boss-roster.js');
+  const roster = ['glass', 'fast', 'sturdy', 'ally1', 'ally2'].map(catalogId => ({ catalogId }));
+  const resolve = items => items.map(({ catalogId }) => ({ catalogId, team: 0, attack: 100, hp: 100 }));
+  const battle = {
+    random: () => () => 0.5,
+    simulate(job, boss) {
+      const team = job.units.map(unit => unit.catalogId);
+      if (team.includes('glass')) {
+        return { outcome: 'win', time: 2, damage: boss.hp, survivors: 2, remainingHp: [0, 100, 100] };
+      }
+      const fast = team.includes('fast');
+      return { outcome: 'win', time: fast ? 4 : 8, damage: boss.hp,
+        survivors: 3, remainingHp: Array(3).fill(fast ? 30 : 65) };
+    },
+  };
+  const result = await recommend(roster, {
+    battle, difficulty: 0, targetRate: 0.8, resolve,
+    synergyIds: new Set(), isCurrent: () => true, pause: async () => {},
+    baseJob: {
+      bosses: [{ hp: 300, damage: 100 }], units: [], otherDps: 0, specialFactor: 2,
+      trials: 100, seed: 196, traits: {}, flags: {}, rollTargets: [null], hitRolls: [null],
+    },
+  });
+  assert.deepEqual(result.items.map(item => item.catalogId), ['sturdy', 'ally1', 'ally2']);
+  assert.equal(result.rate, 1);
+  assert.equal(result.intactWinRate, 1);
+  assert.equal(result.hpP10, 0.65);
+  assert.equal(result.median, 8);
 });

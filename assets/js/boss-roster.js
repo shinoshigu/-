@@ -2,19 +2,21 @@ async function recommendBossRoster(items, options) {
   const { baseJob, difficulty, targetRate, isCurrent } = options;
   if (difficulty != null) return recommendBossRosterAtDifficulty(items, options);
 
-  let best;
-  for (let index = baseJob.bosses.length - 1; index >= 0; index--) {
+  let highest;
+  for (const index of [baseJob.bosses.length - 1, baseJob.bosses.length - 2]) {
     if (!isCurrent()) return null;
     if (!(baseJob.bosses[index]?.hp > 0)) continue;
     const candidate = await recommendBossRosterAtDifficulty(items, { ...options, difficulty: index });
     if (!candidate?.items) return candidate;
-    if (candidate.rate >= targetRate) return { ...candidate, targetRate };
-    if (!best || candidate.rate >= best.rate) best = candidate;
+    if (candidate.rate >= targetRate || index === baseJob.bosses.length - 2) {
+      return { ...candidate, targetRate, highestRate: highest?.rate };
+    }
+    highest = candidate;
   }
-  return best ? { ...best, targetRate } : { message: 'ボスHPと出目の設定を確認してください。' };
+  return highest ? { ...highest, targetRate } : { message: 'ボスHPと出目の設定を確認してください。' };
 }
 
-async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
+async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, targetRate, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
   if (!isCurrent()) return null;
   const boss = baseJob.bosses[difficulty];
   const dice = baseJob.rollTargets.map((threshold, team) => {
@@ -68,7 +70,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
   }
   const copies = [...pool.values()].sort((a, b) => a.index - b.index);
   const selection = Math.min(3, copies.length);
-  const shortlists = criteria.map(() => []);
+  const shortlists = Array.from({ length: 4 }, () => []);
   const seen = new Set();
   let visited = 0;
   function* teams(start, team) {
@@ -98,6 +100,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
         units.reduce((sum, unit) => sum + attack(unit), 0),
         units.reduce((sum, unit) => sum + attack(unit) * lifetime(unit), 0),
         units.reduce((sum, unit) => sum + attack(unit) * Math.sqrt(lifetime(unit)), 0),
+        units.reduce((sum, unit) => sum + lifetime(unit), 0),
       ];
       shortlists.forEach((list, index) => {
         const score = teamScore[index];
@@ -112,35 +115,58 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
 
   const unique = new Map(shortlists.flat().map(team => [team.key, team]));
   const otherParties = baseJob.units.filter(unit => unit.team !== teamIndex);
-  const compare = (a, b) => b.wins - a.wins ||
-    (a.median ?? Infinity) - (b.median ?? Infinity) || b.damage - a.damage || a.key.localeCompare(b.key);
-  async function evaluate(team, trials) {
+  const stability = (a, b) => b.intactWinRate - a.intactWinRate || (b.hpP10 ?? 0) - (a.hpP10 ?? 0);
+  const otherScores = (a, b) => (a.median ?? Infinity) - (b.median ?? Infinity) ||
+    b.damage - a.damage || a.key.localeCompare(b.key);
+  const byWins = (a, b) => b.wins - a.wins || stability(a, b) || otherScores(a, b);
+  const compare = (a, b) => a.rate >= targetRate && b.rate >= targetRate
+    ? stability(a, b) || byWins(a, b)
+    : byWins(a, b);
+
+  async function evaluate(team, trials, startTrial = 0) {
     const job = { ...baseJob, units: [...team.units, ...otherParties], allyDice: dice.slice(1) };
+    const maxHp = job.units.reduce((sum, unit) => sum + unit.hp, 0);
     const times = [];
+    const hpRates = [];
     let damage = 0;
+    let intactWins = 0;
     for (let trial = 0; trial < trials; trial++) {
       if (!isCurrent()) return null;
-      const seed = baseJob.seed + Math.imul(trial + 1, 0x9e3779b1) + Math.imul(difficulty + 1, 0x85ebca6b);
+      const seed = baseJob.seed + Math.imul(startTrial + trial + 1, 0x9e3779b1) + Math.imul(difficulty + 1, 0x85ebca6b);
       const result = battle.simulate(job, boss, dice[0], battle.random(seed >>> 0));
-      if (result.outcome === 'win') times.push(result.time);
+      if (result.outcome === 'win') {
+        times.push(result.time);
+        if (result.survivors === job.units.length) intactWins++;
+        const hpLeft = result.remainingHp.reduce((sum, hp) => sum + hp, 0);
+        hpRates.push(hpLeft / maxHp);
+      }
       damage += result.damage;
       if ((trial + 1) % 64 === 0) await pause();
     }
     times.sort((a, b) => a - b);
     const mid = Math.floor(times.length / 2);
     const median = !times.length ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
-    return { ...team, difficulty, wins: times.length, median, damage: damage / trials, rate: times.length / trials };
+    hpRates.sort((a, b) => a - b);
+    const hpP10 = hpRates[Math.ceil(hpRates.length * 0.1) - 1] ?? null;
+    return {
+      ...team, difficulty, wins: times.length, median, damage: damage / trials,
+      rate: times.length / trials, intactWinRate: intactWins / trials, hpP10,
+    };
   }
 
+  const screeningTrials = 48;
   const screened = [];
   for (const team of unique.values()) {
-    const score = await evaluate(team, 48);
+    const score = await evaluate(team, screeningTrials);
     if (!score) return null;
     screened.push(score);
   }
+  // Retest both the most durable candidates and the highest-win candidates on fresh runs.
+  const promising = [...screened].sort(compare).slice(0, 4);
+  const strongest = screened.sort(byWins).slice(0, 2);
   const finalists = [];
-  for (const team of screened.sort(compare).slice(0, 4)) {
-    const score = await evaluate(team, baseJob.trials);
+  for (const team of new Set([...promising, ...strongest])) {
+    const score = await evaluate(team, baseJob.trials, screeningTrials);
     if (!score) return null;
     finalists.push(score);
   }
