@@ -11,6 +11,11 @@ function createMoncolleCharacters(data) {
     throw new Error('ラブリルの回復間隔には正の秒数を指定してください');
   const CATEGORY_LABELS = { normal: '通常', legend: '伝説', illusion: '幻', boss: 'ボス' };
   const ATTACK_PERIODS = { normal: 1, legend: 2.5, boss: 2 };
+  const STAGE_PERIODS_BY_CHARACTER = Object.freeze({ tsukuyomi: 1.5, typeZero: 3 });
+  function stageAttackPeriod(unit) {
+    if (Object.hasOwn(STAGE_PERIODS_BY_CHARACTER, unit.character)) return STAGE_PERIODS_BY_CHARACTER[unit.character];
+    return ATTACK_PERIODS[unit.type] ?? ATTACK_PERIODS.normal;
+  }
   const categories = Object.fromEntries(Object.keys(CATEGORY_LABELS).map(key => [key, []]));
   function attackType(category) { return category === 'illusion' ? 'legend' : category; }
   function supportsLimitBreak(category) { return attackType(category) === 'legend' || category === 'boss'; }
@@ -137,7 +142,7 @@ function createMoncolleCharacters(data) {
     });
   }
 
-  return { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, attackType, supportsLimitBreak,
+  return { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, STAGE_PERIODS_BY_CHARACTER, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, savedCategory, catalogLabel, formatStat, attackAtLevel, pairedSlots, resolveParty };
 }
 

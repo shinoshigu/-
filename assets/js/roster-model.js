@@ -53,7 +53,7 @@ async function recommendOwnedParty(items, options) {
   const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
   const combatScore = party => party.reduce((sum, unit) => {
     const targets = unit.character === 'tsukuyomi' ? 3 : 1;
-    return sum + targets * unit.power / rules.ATTACK_PERIODS[unit.type];
+    return sum + targets * unit.power / rules.stageAttackPeriod(unit);
   }, 0);
   const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak].join('/');
   const counts = new Map();

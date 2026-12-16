@@ -1,12 +1,12 @@
-function createMoncolleSimulation(rules) {
+function createMoncolleSimulation(rules, fullAccuracy) {
   'use strict';
-  const { CHARACTERS, BOSS_MODEL, ATTACK_PERIODS } = rules;
+  const { CHARACTERS, BOSS_MODEL, ATTACK_PERIODS, stageAttackPeriod } = rules;
 
   const enemyHpAtStage = stage => 30 * Math.pow(1.2, (stage - 1) + Math.floor(stage / 2));
   const HP = Array.from({ length: 75 }, (_, index) => enemyHpAtStage(index + 1));
   const MODEL = {
     enemyPeriod: 1 / 0.7,
-    enemyHitRate: 0.35,
+    fullAccuracy: Number.isInteger(fullAccuracy) && fullAccuracy % 5 === 0 && fullAccuracy >= 35 && fullAccuracy <= 100 ? fullAccuracy : 60,
     replacementMin: 3,
     replacementMax: 5,
     revival: 5,
@@ -14,6 +14,13 @@ function createMoncolleSimulation(rules) {
     seconds: 600,
     runs: 12,
   };
+
+  // Only living teammates obstruct the attacker. Target concentration comes from nearest().
+  const normalHitRates = Array.from({ length: 8 }, (_, attackers) =>
+    attackers === 0 ? 0 : (100 - (100 - MODEL.fullAccuracy) * (attackers - 1) / 6) / 100);
+  function normalHitChance(attackers) {
+    return normalHitRates[Math.min(7, Math.max(0, attackers))];
+  }
 
   const baseline = {
     chars: [
@@ -69,6 +76,7 @@ function createMoncolleSimulation(rules) {
     const H = HP[stage - 1];
     const enemyDamage = H / 20;
     const random = xorshift(seed);
+    const allyHitRandom = xorshift(seed ^ 0x85ebca6b);
     const traitRandom = xorshift(seed ^ 0x9e3779b9);
     const combatParty = enemyType === 'boss' ? party.slice(0, BOSS_MODEL.charactersPerPlayer) : party;
     const activeJkCount = combatParty.filter(c => Number(c.power) > 0 && c.character === 'jk').length;
@@ -78,15 +86,17 @@ function createMoncolleSimulation(rules) {
       const maxHp = Number(c.hp) || power * 20;
       return {
         power, hp:maxHp, max:maxHp,
-        period: ATTACK_PERIODS[c.type] ?? ATTACK_PERIODS.normal,
+        period: enemyType === 'normal' ? stageAttackPeriod(c) : (ATTACK_PERIODS[c.type] ?? ATTACK_PERIODS.normal),
         alive: power > 0, token: 0, pos: random() * 10,
-        target: -1, character: c.character, trait: traitFor(c.character),
+        target: -1, waitingForSpawn: false, character: c.character, trait: traitFor(c.character),
         bossDodge: Math.min(0.95, Math.max(0, Number(c.bossDodge) || 0)),
         jkFirstStrike: power > 0 && c.character === 'jk' && enemyType === 'normal',
         kingNidraProc: power > 0 && c.character === 'kingNidra',
       };
     });
+    let livingAllies = allies.filter(ally => ally.alive).length;
     const enemies = Array.from({ length: 7 }, () => ({ hp: H, alive: true, token: 0, target: -1, pos: random() * 10, jkHitBy: new Set() }));
+    let livingEnemies = enemies.length;
     const heap = [];
     const less = (a, b) => a.t < b.t || (a.t === b.t && a.type > b.type);
     function add(t, type, id, token) {
@@ -129,6 +139,19 @@ function createMoncolleSimulation(rules) {
     function activeHealer() {
       return allies.some(a => a.alive && a.character === 'lovril');
     }
+    // A defeated primary target cancels the pending shot for every ally aiming at it.
+    // Leave the target unassigned until the search finishes, even on a multi-kill.
+    function resetTarget(index, time, oneShot) {
+      const delay = oneShot ? MODEL.acquireDelay : 0;
+      for (let id = 0; id < allies.length; id++) {
+        const unit = allies[id];
+        if (!unit.alive || unit.target !== index) continue;
+        unit.target = -1;
+        if (oneShot) unit.pos = random() * 10;
+        unit.token++;
+        add(time + delay, 0, id, unit.token);
+      }
+    }
 
     for (let i = 0; i < allies.length; i++) {
       if (!allies[i].alive) continue;
@@ -144,6 +167,7 @@ function createMoncolleSimulation(rules) {
     add(heal.interval, 4, 0, 0);
 
     let kills = 0, deaths = 0, jkBoosts = 0, kingProcAttempts = 0, kingProcSuccesses = 0, enemyHitAttempts = 0, enemyHits = 0;
+    let allyHitAttempts = 0, allyHits = 0;
     while (heap.length) {
       const event = pop();
       const time = event.t;
@@ -152,7 +176,12 @@ function createMoncolleSimulation(rules) {
       if (event.type === 0) {
         const ally = allies[event.id];
         if (event.token !== ally.token || !ally.alive) continue;
-        if (ally.target < 0 || !enemies[ally.target].alive) {
+        if (enemyType === 'normal') {
+          if (!livingEnemies) {
+            ally.waitingForSpawn = true;
+            continue;
+          }
+        } else if (ally.target < 0 || !enemies[ally.target].alive) {
           ally.pos = random() * 10;
           ally.target = nearest(enemies, ally.pos);
           add(time + MODEL.acquireDelay, 0, event.id, ally.token);
@@ -164,7 +193,11 @@ function createMoncolleSimulation(rules) {
               .sort((a, b) => Math.abs(enemies[a].pos - ally.pos) - Math.abs(enemies[b].pos - ally.pos))
               .slice(0, tsukuyomiStage ? CHARACTERS.tsukuyomi.targets : CHARACTERS.kubinight.targets)
           : [nearest(enemies, ally.pos)];
+        if (enemyType === 'normal') ally.target = targets[0];
         for (const index of targets) {
+          allyHitAttempts++;
+          if (enemyType === 'normal' && allyHitRandom() >= normalHitChance(livingAllies)) continue;
+          allyHits++;
           const enemy = enemies[index];
           let damage = targetAttackPower(ally, enemy.hp, H, enemyType);
           if (ally.jkFirstStrike && !enemy.jkHitBy.has(event.id)) {
@@ -179,17 +212,21 @@ function createMoncolleSimulation(rules) {
               kingProcSuccesses++;
             }
           }
+          const wasFull = enemy.hp === H;
           enemy.hp -= damage;
           if (enemy.hp <= 0) {
             kills++;
             enemy.alive = false;
+            livingEnemies--;
             enemy.token++;
             const replacement = MODEL.replacementMin + random() * (MODEL.replacementMax - MODEL.replacementMin);
             add(time + replacement, 3, index, enemy.token);
-            if (ally.target === index) ally.target = -1;
+            if (enemyType === 'normal') resetTarget(index, time, wasFull);
+            else if (ally.target === index) ally.target = -1;
           }
         }
-        add(time + ally.period, 0, event.id, ally.token);
+        // A reset during this attack has already scheduled the next action.
+        if (event.token === ally.token) add(time + ally.period, 0, event.id, ally.token);
       } else if (event.type === 1) {
         const enemy = enemies[event.id];
         if (event.token !== enemy.token || !enemy.alive) continue;
@@ -201,7 +238,7 @@ function createMoncolleSimulation(rules) {
           enemyHitAttempts++;
           const ally = allies[enemy.target];
           const dodgeRate = enemyType === 'boss' ? Math.min(0.95, ally.bossDodge + jkTeamDodge) : 0;
-          const enemyHitChance = enemyType === 'boss' ? BOSS_MODEL.baseHitRate * (1 - dodgeRate) : MODEL.enemyHitRate;
+          const enemyHitChance = enemyType === 'boss' ? BOSS_MODEL.baseHitRate * (1 - dodgeRate) : normalHitChance(livingEnemies);
           if (random() >= enemyHitChance) {
             add(time + MODEL.enemyPeriod, 1, event.id, enemy.token);
             continue;
@@ -211,6 +248,8 @@ function createMoncolleSimulation(rules) {
           if (ally.hp <= 0) {
             deaths++;
             ally.alive = false;
+            ally.waitingForSpawn = false;
+            livingAllies--;
             ally.hp = 0;
             ally.token++;
             add(time + MODEL.revival, 2, enemy.target, ally.token);
@@ -221,6 +260,7 @@ function createMoncolleSimulation(rules) {
         const ally = allies[event.id];
         if (event.token !== ally.token) continue;
         ally.alive = true;
+        livingAllies++;
         ally.hp = ally.max;
         ally.pos = random() * 10;
         ally.target = nearest(enemies, ally.pos);
@@ -229,11 +269,20 @@ function createMoncolleSimulation(rules) {
         const enemy = enemies[event.id];
         if (event.token !== enemy.token) continue;
         enemy.alive = true;
+        livingEnemies++;
         enemy.hp = H;
         enemy.jkHitBy.clear();
         enemy.pos = random() * 10;
         enemy.target = nearest(allies, enemy.pos);
         add(time + MODEL.enemyPeriod, 1, event.id, enemy.token);
+        if (enemyType === 'normal' && livingEnemies === 1) {
+          for (let id = 0; id < allies.length; id++) {
+            const unit = allies[id];
+            if (!unit.alive || !unit.waitingForSpawn) continue;
+            unit.waitingForSpawn = false;
+            add(time, 0, id, unit.token);
+          }
+        }
       } else {
         if (activeHealer()) {
           for (const ally of allies) if (ally.alive) ally.hp = Math.min(ally.max, ally.hp + ally.max * healFraction);
@@ -247,6 +296,7 @@ function createMoncolleSimulation(rules) {
       jkBoosts,
       kingProcAttempts,
       kingProcSuccesses,
+      allyHitAttempts, allyHits,
       enemyHitAttempts,
       enemyHits,
     };
@@ -254,6 +304,7 @@ function createMoncolleSimulation(rules) {
 
   function estimate(stage, party, runs = MODEL.runs, seconds = MODEL.seconds, salt = 0, enemyType = 'normal') {
     let kills = 0, deaths = 0, jkBoosts = 0, kingProcAttempts = 0, kingProcSuccesses = 0, enemyHitAttempts = 0, enemyHits = 0;
+    let allyHitAttempts = 0, allyHits = 0;
     for (let i = 0; i < runs; i++) {
       const seed = (stage * 2654435761 + (i + salt) * 1013904223) >>> 0;
       const result = simulate(stage, party, seed, seconds, enemyType);
@@ -262,6 +313,8 @@ function createMoncolleSimulation(rules) {
       jkBoosts += result.jkBoosts;
       kingProcAttempts += result.kingProcAttempts;
       kingProcSuccesses += result.kingProcSuccesses;
+      allyHitAttempts += result.allyHitAttempts;
+      allyHits += result.allyHits;
       enemyHitAttempts += result.enemyHitAttempts;
       enemyHits += result.enemyHits;
     }
@@ -270,6 +323,7 @@ function createMoncolleSimulation(rules) {
       deaths: deaths / runs,
       jkBoostsPerSecond: jkBoosts / (runs * seconds),
       kingProcRate: kingProcAttempts ? kingProcSuccesses / kingProcAttempts : null,
+      allyHitRate: allyHitAttempts ? allyHits / allyHitAttempts : null,
       enemyHitRate: enemyHitAttempts ? enemyHits / enemyHitAttempts : null,
     };
   }
@@ -324,7 +378,7 @@ function createMoncolleSimulation(rules) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
+  return { normalHitChance, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;

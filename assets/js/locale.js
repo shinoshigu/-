@@ -2,6 +2,12 @@
 const moncolleLocale = (() => {
   'use strict';
   const english = {
+    "通常戦の命中率（推定）": "Estimated accuracy in stage battles",
+    "7対7の命中率（味方・敵共通）": "Accuracy in a 7 vs. 7 battle (both sides)",
+    "攻撃する側の生存数が少ないほど射線が通りやすくなり、1体なら必ず当たります。味方と敵で別々に計算し、ツクヨミは1体と数えます。7体のときの初期値は暫定で60%です。": "Fewer living teammates means fewer blocked shots. A lone attacker always hits. Each side is evaluated separately, and Tsukuyomi counts as one monster. The 60% default for seven attackers is provisional.",
+    "{0}体で{1}%": "{0} alive → {1}%",
+    "開幕の命中率（推定） 味方{0}体 {1} · 敵7体 {2}": "Starting accuracy (estimated) · Allies ({0}) {1} · Enemies (7) {2}",
+    "ステージ{0}の平均命中率（試算） 味方 {1} · 敵 {2}": "Stage {0} simulated hit rates · Allies {1} · Enemies {2}",
     "編成の入力方法": "Party entry method",
     "画像認識": "Image recognition",
     "手持ちから編成": "Build a party from your collection",
@@ -224,6 +230,7 @@ const moncolleLocale = (() => {
     "キャラ名（任意）": "Name (optional)",
     "Lv1攻撃": "Base ATK",
     "攻撃 {0}": "ATK {0}",
+    "（{0}秒に1回・暫定）": " (every {0}s, estimated)",
     "（{0}秒に1回）": " (every {0}s)",
     "{0}（{1}秒）": "{0} ({1}s)",
     "戦力データが不正です": "Invalid power data",

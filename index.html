@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.4.0</title>
-  <script defer src="./assets/js/locale.js?v=2.4.0"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.4.0">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.4.0">
+  <title>ステージ戦計算機 v2.6.3</title>
+  <script defer src="./assets/js/locale.js?v=2.6.3"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.6.3">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.6.3">
 </head>
 <body>
 <main class="wrap">
@@ -18,7 +18,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.4.0</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.6.3</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -145,6 +145,15 @@
       </div>
     </div>
     <input id="enemyType" type="hidden" value="normal">
+    <details class="hit-settings">
+      <summary>通常戦の命中率（推定）</summary>
+      <div class="field">
+        <label for="fullAccuracy">7対7の命中率（味方・敵共通）</label>
+        <select id="fullAccuracy" aria-describedby="hitPreview hitHelp"></select>
+        <output id="hitPreview" for="fullAccuracy"></output>
+      </div>
+      <p class="muted" id="hitHelp">攻撃する側の生存数が少ないほど射線が通りやすくなり、1体なら必ず当たります。味方と敵で別々に計算し、ツクヨミは1体と数えます。7体のときの初期値は暫定で60%です。</p>
+    </details>
     <p class="muted">餌はステージ46以上で、敵撃破時に基本5%でドロップ判定（カボチャイルドで+3ポイント）し、落ちた餌だけ高級化を別判定します（初期25%、アヤツリッチで+5ポイント）。入力内容はブラウザ内に自動保存します。</p>
   </section>
 
@@ -238,20 +247,20 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.4.0" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.4.0"></script>
-<script src="./assets/js/characters.js?v=2.4.0" defer></script>
-<script src="./assets/js/simulation.js?v=2.4.0" defer></script>
-<script src="./assets/js/roster-model.js?v=2.4.0" defer></script>
-<script src="./assets/js/stage.js?v=2.4.0" defer></script>
-<script src="./assets/js/roster.js?v=2.4.0" defer></script>
-<script src="./assets/js/level-label.js?v=2.4.0" defer></script>
-<script src="./assets/js/card-row.js?v=2.4.0" defer></script>
-<script src="./assets/js/small-labels.js?v=2.4.0" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.4.0" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.4.0" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.4.0" defer></script>
-<script src="./assets/js/image-import.js?v=2.4.0" defer></script>
-<script src="./assets/js/startup.js?v=2.4.0" defer></script>
+<script src="./assets/js/boss-model.js?v=2.6.3" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.6.3"></script>
+<script src="./assets/js/characters.js?v=2.6.3" defer></script>
+<script src="./assets/js/simulation.js?v=2.6.3" defer></script>
+<script src="./assets/js/roster-model.js?v=2.6.3" defer></script>
+<script src="./assets/js/stage.js?v=2.6.3" defer></script>
+<script src="./assets/js/roster.js?v=2.6.3" defer></script>
+<script src="./assets/js/level-label.js?v=2.6.3" defer></script>
+<script src="./assets/js/card-row.js?v=2.6.3" defer></script>
+<script src="./assets/js/small-labels.js?v=2.6.3" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.6.3" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.6.3" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.6.3" defer></script>
+<script src="./assets/js/image-import.js?v=2.6.3" defer></script>
+<script src="./assets/js/startup.js?v=2.6.3" defer></script>
 </body>
 </html>

@@ -48,6 +48,11 @@ h2 { font-size: 1.08rem; margin: 0 0 15px; }
 .version { font-size: .8rem; color: #728398; }
 .muted, .note { color: #576b80; font-size: .86rem; line-height: 1.65; }
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.hit-settings { margin-top: 14px; }
+.hit-settings summary { color: #175aa6; font-size: .92rem; font-weight: 650; cursor: pointer; }
+.hit-settings .field { margin-top: 12px; }
+.hit-settings select { width: 6rem; margin-right: 10px; }
+.hit-settings output { display: inline-block; margin-top: 6px; font-size: .9rem; }
 .field label { display: block; font-size: .88rem; font-weight: 650; margin-bottom: 5px; }
 input, select {
   width: 100%;

@@ -20,9 +20,20 @@ function initializeMoncolleStage(rules) {
   'use strict';
   const { t } = moncolleLocale;
   const { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL,
-    CATEGORY_LABELS, ATTACK_PERIODS, attackType, supportsLimitBreak,
+    CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
-  const { stageCount, MODEL, estimate, rankStages, gemMultiplier, foodRates } = createMoncolleSimulation(rules);
+  let simulation = createMoncolleSimulation(rules);
+  const defaultFullAccuracy = simulation.MODEL.fullAccuracy;
+  function syncFullAccuracy() {
+    if (simulation.MODEL.fullAccuracy !== state.fullAccuracy) {
+      // Calibration depends on the hit rule used for the two reference stages.
+      simulation = createMoncolleSimulation(rules, state.fullAccuracy);
+    }
+    state.fullAccuracy = simulation.MODEL.fullAccuracy;
+    $('fullAccuracy').value = state.fullAccuracy;
+    $('hitPreview').textContent = [7, 4, 1].map(n =>
+      t('{0}体で{1}%', n, Math.round(simulation.normalHitChance(n) * 100))).join(' · ');
+  }
 
   const catalogLabel = entry => rules.catalogLabel(entry, moncolleLocale.language);
   const matchesName = (entry, query) => [catalogLabel(entry), entry.name, entry.nameEn, entry.id]
@@ -44,7 +55,7 @@ function initializeMoncolleStage(rules) {
   });
   const emptyState = () => ({
     chars: Array.from({ length: stagePartySize }, emptyChar),
-    roster: [],
+    roster: [], fullAccuracy: defaultFullAccuracy,
     rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
   });
 
@@ -88,6 +99,7 @@ function initializeMoncolleStage(rules) {
     return {
       chars,
       roster: normalizeOwnedRoster(obj.roster, rules),
+      fullAccuracy: Number.isInteger(obj.fullAccuracy) ? obj.fullAccuracy : defaultFullAccuracy,
       rebirth: String(obj.rebirth ?? 0),
       skill: String(Number.isFinite(savedSkill) ? Math.min(4.75, Math.max(1, savedSkill)) : 4.75),
       target: String(obj.target ?? 0),
@@ -136,7 +148,7 @@ function initializeMoncolleStage(rules) {
     const description = trait.trait === 'victoryTickets'
       ? t('ボス戦勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',trait.goldTicketRate,trait.rainbowTicketRate)
       : t(trait.label);
-    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t('（{0}秒に1回）', ATTACK_PERIODS[r.type]) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
+    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t(r.character === 'typeZero' ? '（{0}秒に1回・暫定）' : '（{0}秒に1回）', stageAttackPeriod(r)) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
   }
   function resolveStageParty({reserved, overflow} = stagePartyLayout(state.chars)) {
     const active = state.chars.map((character, index) =>
@@ -185,13 +197,16 @@ function initializeMoncolleStage(rules) {
         ${hasLimitBreak ? `<label class="char-number"><span>${t('凸')}</span><input type="number" min="0" max="10" step="1" value="${c.limitBreak}" aria-label="${t('キャラ{0}の凸数', i+1)}" data-i="${i}" data-k="limitBreak"></label>` : ''}
       </div>`;
       const manual = c.category === 'manual';
+      const fixedPeriod = manual && Object.hasOwn(rules.STAGE_PERIODS_BY_CHARACTER, c.manualCharacter);
       const manualFields = manual ? `<div class="manual-fields">
         <input value="${escapeAttribute(c.manualName||'')}" placeholder="${t('キャラ名（任意）')}" aria-label="${t('キャラ{0}の手動名', i+1)}" data-i="${i}" data-k="manualName">
         <input type="number" min="0" step="any" value="${escapeAttribute(c.manualAttack)}" placeholder="${t('Lv1攻撃')}" aria-label="${t('キャラ{0}のLv1攻撃力', i+1)}" data-i="${i}" data-k="manualAttack">
         <select aria-label="${t('キャラ{0}の攻撃単位', i+1)}" data-i="${i}" data-k="manualAttackUnit">${Object.keys(UNITS).map(u=>`<option ${c.manualAttackUnit===u?'selected':''}>${u}</option>`).join('')}</select>
         <input type="number" min="0" step="any" value="${escapeAttribute(c.manualHp)}" placeholder="Lv1 HP" aria-label="${t('キャラ{0}のLv1 HP', i+1)}" data-i="${i}" data-k="manualHp">
         <select aria-label="${t('キャラ{0}のHP単位', i+1)}" data-i="${i}" data-k="manualHpUnit">${Object.keys(UNITS).map(u=>`<option ${c.manualHpUnit===u?'selected':''}>${u}</option>`).join('')}</select>
-        <select aria-label="${t('キャラ{0}の攻撃間隔', i+1)}" data-i="${i}" data-k="manualType">${Object.entries(ATTACK_PERIODS).map(([type, seconds]) => `<option value="${type}" ${c.manualType===type?'selected':''}>${t('{0}（{1}秒）', t(type==='legend'?'伝説・幻':CATEGORY_LABELS[type]), seconds)}</option>`).join('')}</select>
+        <select aria-label="${t('キャラ{0}の攻撃間隔', i+1)}" data-i="${i}" data-k="manualType" ${fixedPeriod ? 'disabled' : ''}>${fixedPeriod
+          ? '<option>' + t('{0}（{1}秒）', catalogLabel(CATALOG_BY_ID[c.manualCharacter]), stageAttackPeriod({ character: c.manualCharacter })) + '</option>'
+          : Object.entries(ATTACK_PERIODS).map(([type, seconds]) => `<option value="${type}" ${c.manualType===type?'selected':''}>${t('{0}（{1}秒）', t(type==='legend'?'伝説・幻':CATEGORY_LABELS[type]), seconds)}</option>`).join('')}</select>
         <select aria-label="${t('キャラ{0}の手動特性', i+1)}" data-i="${i}" data-k="manualCharacter">${characterOptions(i).replace(`value="${c.manualCharacter}"`,`value="${c.manualCharacter}" selected`)}</select>
       </div>` : '';
       return `<div class="char">
@@ -208,6 +223,7 @@ function initializeMoncolleStage(rules) {
   }
 
   function renderInputs() {
+    syncFullAccuracy();
     renderCharacterRows();
     $('rebirth').value = state.rebirth;
     $('skill').value = state.skill;
@@ -283,7 +299,7 @@ function initializeMoncolleStage(rules) {
     $('traitStatus').textContent = '';
   }
   function partySimulationKey(party, enemyType) {
-    return `${enemyType}|${party.map(c => [c.power,c.hp,c.type,c.character,c.bossDodge].join(',')).join(';')}`;
+    return `${simulation.MODEL.fullAccuracy}|${enemyType}|${party.map(c => [c.power,c.hp,c.type,c.character,c.bossDodge].join(',')).join(';')}`;
   }
   function yieldToBrowser() {
     return new Promise(resolve => {
@@ -292,6 +308,7 @@ function initializeMoncolleStage(rules) {
     });
   }
   async function simulateAllStages(party, enemyType, generation) {
+    const { stageCount, MODEL, estimate } = simulation;
     const key = partySimulationKey(party, enemyType);
     if (key === simulationCacheKey && simulationCacheRows) return simulationCacheRows;
     const rows = [];
@@ -331,6 +348,7 @@ function initializeMoncolleStage(rules) {
         : t('リバース数は0～627の整数、ジェムスキル倍率は1～4.75で入力してください。');
       setBusy(false); return;
     }
+    const { foodRates, gemMultiplier, rankStages, normalHitChance } = simulation;
     const rates = foodRates(party, premiumInput);
     const factor = gemMultiplier(party, r, skill);
     if (!Number.isFinite(factor)) {
@@ -364,6 +382,14 @@ function initializeMoncolleStage(rules) {
     const activeJkCount = traitParty.filter(c => Number(c.power) > 0 && c.character === 'jk').length;
     const activeKingNidraCount = traitParty.filter(c => Number(c.power) > 0 && c.character === 'kingNidra').length;
     const traitNotes = [];
+    if (state.enemyType === 'normal') {
+      const count = party.filter(c => c.power > 0).length;
+      const percent = rate => rate == null ? '—' : Number((rate * 100).toFixed(1)) + '%';
+      traitNotes.push(t('開幕の命中率（推定） 味方{0}体 {1} · 敵7体 {2}',
+        count, percent(normalHitChance(count)), percent(normalHitChance(7))));
+      traitNotes.push(t('ステージ{0}の平均命中率（試算） 味方 {1} · 敵 {2}',
+        bestGem.stage, percent(bestGem.allyHitRate), percent(bestGem.enemyHitRate)));
+    }
     if (activeLovrilCount) {
       traitNotes.push(t`ラブリル×${activeLovrilCount}：${CHARACTERS.lovril.interval}秒ごとに自チーム全員を最大HPの${(state.enemyType === 'boss' ? CHARACTERS.lovril.bossHeal : CHARACTERS.lovril.stageHeal) * 100}%分回復（重複なし）`);
     }
@@ -488,6 +514,15 @@ function initializeMoncolleStage(rules) {
     renderCharacterRows();
     save();
   });
+  $('fullAccuracy').replaceChildren(...Array.from({ length: 14 }, (_, i) => {
+    const rate = 35 + i * 5;
+    return new Option(rate + '%', rate);
+  }));
+  $('fullAccuracy').addEventListener('input', () => {
+    state.fullAccuracy = Number($('fullAccuracy').value);
+    syncFullAccuracy();
+    save();
+  });
   for (const id of ['rebirth','skill','target','targetUnit','premiumRate','enemyType']) {
     const el = $(id);
     const update = () => {
@@ -539,9 +574,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.4.0', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.6.3', ...state }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.4.0-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.6.3-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -578,7 +613,7 @@ function initializeMoncolleStage(rules) {
           return { invalidSettings: true };
         }
         return recommendOwnedParty(items, {
-          rules, simulation: { stageCount, MODEL, estimate, rankStages, gemMultiplier, foodRates },
+          rules, simulation,
           size: stagePartySize, slotCost: stageSlotCost, goal, isCurrent,
           sevenMonsters: $('roster-size').value === 'seven',
           settings,
@@ -594,7 +629,7 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      watch: ['rebirth', 'skill', 'premiumRate', 'roster-size'],
+      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size'],
       summary({ stage, hour, foodHour, items, hasResult }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
         return hasResult
