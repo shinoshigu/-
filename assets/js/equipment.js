@@ -123,6 +123,25 @@ const moncolleGear = (() => {
     return winner;
   }
   // Only unattached copies are in the shared pool. Fixed gear stays on the monster.
+  // Expand legacy stacks but keep individual copies in their original order.
+  // Sorting and grouping by strength belongs only to recommendation scoring.
+  function inventoryCopies(rows,includeLoot=false){
+    const copies=[];
+    if(!Array.isArray(rows))return copies;
+    const totals=new Map();
+    for(const row of rows){
+      if(!Number.isInteger(row?.qty) || row.qty<1)continue;
+      const [item]=includeLoot?normalize([row]):combat([row]);
+      if(!item)continue;
+      const {kind,ticks}=item;
+      // Older inventories allowed 999 copies of each of 22 distinct values.
+      const used=totals.get(kind)||0;
+      const count=Math.min(row.qty,999,22*999-used);
+      for(let i=0;i<count;i++)copies.push({kind,ticks,qty:1});
+      totals.set(kind,used+count);
+    }
+    return copies;
+  }
   function inventory(rows,includeLoot=false){
     const grouped=new Map();
     if(!Array.isArray(rows))return [];
@@ -152,6 +171,6 @@ const moncolleGear = (() => {
     }
     return items.map((item,i)=>sets[i].length?{...item,gear:sets[i]}:item);
   }
-  return {types,remaining,normalize,effects,field,atLeast,plan,best,combat,combatKinds,inventory,allocate};
+  return {types,remaining,normalize,effects,field,atLeast,plan,best,combat,combatKinds,inventoryCopies,inventory,allocate};
 })();
 if (typeof module==='object' && module.exports) module.exports=moncolleGear;

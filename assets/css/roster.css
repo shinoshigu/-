@@ -9,37 +9,44 @@
 .equipment-cell .equipment-add:active{background:#d9eaff}
 .gear-picture{width:68px;height:68px;display:block;border-radius:8px;object-fit:contain}
 .equipment-cell .roster-card-name{font-weight:700;line-height:1.4}
-.gear-amount{display:flex;align-items:center;justify-content:center;gap:5px;color:#254365;font-size:.85rem;padding:4px}
-.gear-amount input,.spare-row input{background:#f5f9fd;border-color:#c7d8eb;width:76px;font-size:.9rem;text-align:center;padding:7px 2px;font-weight:650}
-.gear-amount input:invalid{border-color:#b94430}
-.spare-row .gear-picture{width:32px;height:32px;border-radius:5px}
-.spare-row input{width:48px;padding:5px 1px;font-size:.8rem;appearance:textfield}
-.spare-row input::-webkit-inner-spin-button{appearance:none}
+.gear-counter,.gear-amount,.spare-row,.spare-group h4{display:flex;align-items:center;gap:5px}
+.gear-counter{justify-content:center;padding:4px 0}
+.gear-counter button,.spare-remove{padding:0;width:30px;min-width:0;height:32px;font-size:.9rem}
+.gear-counter input,.gear-amount input{background:#f5f9fd;border-color:#c7d8eb;width:56px;min-width:0;font-size:.9rem;text-align:center;padding:7px 1px;font-weight:650;appearance:textfield}
+.gear-counter input::-webkit-inner-spin-button,.gear-amount input::-webkit-inner-spin-button{appearance:none}
+.gear-counter input:invalid,.gear-amount input:invalid{border-color:#b94430}
+.spare-group{margin-top:12px}
+.spare-group h4{margin:0 0 6px;font-size:.89rem;color:#174f8c;gap:8px;flex-wrap:wrap}
+.spare-group h4 span{font-size:.8rem;font-weight:400;color:#465b72}
+.spare-group .gear-picture{width:30px;height:30px;border-radius:5px}
+.spare-fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,168px),1fr));gap:6px}
+.spare-row{background:white;border:1px solid #d6e2ec;border-radius:8px;padding:6px;justify-content:space-between}
+.gear-amount{flex:1;font-size:.82rem;color:#254365;justify-content:center;white-space:nowrap}
+.gear-amount span{margin-right:auto}
+.spare-remove{color:#913430;font-size:1.1rem;border-color:transparent;background:transparent}
+.spare-remove:hover{background:#fff0ee}
 .result-gear{display:flex;align-items:center;gap:4px;font-size:.78rem;line-height:1.2;color:#194572}
 .result-gear .gear-picture{width:24px;height:24px;border-radius:4px}
 @media(max-width:745px){
  .equipment-gallery{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- .gear-amount{padding:3px 0;gap:3px}
- .gear-amount input{min-width:0;max-width:calc(100% - 18px);padding:7px 0;appearance:textfield}
- .gear-amount input::-webkit-inner-spin-button{appearance:none}
+ .gear-counter{gap:2px}
+ .gear-counter button{flex:none;width:25px}
+ .gear-counter input{width:44px}
  .gear-picture{width:60px;height:60px}
  .equipment-cell .roster-card-name{font-size:.72rem}
- .spare-row .gear-picture{width:24px;height:24px}
 }
-@media(max-width:360px){.gear-picture{width:50px;height:50px}.spare-row .gear-picture{display:none}}
-.spare-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:6px}
-.spare-list:not(:empty){margin-top:12px}
-.spare-row,.spare-row span{display:flex;align-items:center;gap:6px}
-.spare-row{padding:6px;background:#fff;border:1px solid #d6e2ec;border-radius:8px;font-size:.82rem}
-.spare-row span{flex:1;overflow-wrap:anywhere}
-.spare-row strong{text-align:center;min-width:20px}
-.spare-row button{min-width:30px;padding:5px;font-size:.8rem}
-.spare-remove{color:#913430}
 @media(max-width:560px){
-.spare-gear{padding:9px}
-
-.spare-row{font-size:.75rem;gap:3px}
-.spare-row .symbol{display:none}
+ .spare-gear{padding:9px}
+ .spare-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .gear-amount,.spare-row{gap:3px;font-size:.75rem}
+ .spare-row{padding:4px}
+ .gear-amount input{width:48px}
+ .spare-remove{width:24px}
+}
+@media(max-width:360px){
+ .gear-picture{width:50px;height:50px}
+ .equipment-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .spare-fields{grid-template-columns:1fr}
 }
 .roster-owned { display: grid; gap: 8px; }
 .roster-owned > p { margin: 0 0 4px; }

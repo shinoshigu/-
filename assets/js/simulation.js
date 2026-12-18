@@ -58,6 +58,24 @@ function createMoncolleSimulation(rules, fullAccuracy) {
       enemyHp <= enemyMaxHp * CHARACTERS.tsukuyomi.hpThreshold
       ? power * CHARACTERS.tsukuyomi.damage : power;
   }
+  // Expected damage against a single stage target while its HP stays in one band.
+  // Start at the first shot and exclude the shot at the end of the window.
+  function stageOpeningDamage(unit, seconds, attackers, halfHp = false) {
+    const ally = { ...unit, trait:traitFor(unit.character), max:unit.hp };
+    const power = targetAttackPower(ally, halfHp ? 0.5 : 1, 1);
+    const attempts = seconds === 0 ? 1 : Math.ceil(seconds / stageAttackPeriod(unit));
+    const chance = normalHitChance(attackers);
+    let expected = attempts * chance;
+    if (unit.character === 'jk') {
+      // A miss leaves the first successful hit bonus available.
+      expected += (1 - (1 - chance) ** attempts) * (CHARACTERS.jk.firstStrike - 1);
+    }
+    if (unit.character === 'kingNidra') {
+      const proc = CHARACTERS.kingNidra;
+      expected *= 1 + proc.chance * (proc.damage - 1);
+    }
+    return power * expected;
+  }
   function uniqueActiveCharacters(chars) {
     return new Set(chars.filter(c => Number(c.power) > 0 && c.character !== 'none').map(c => c.character));
   }
@@ -378,7 +396,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { normalHitChance, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
+  return { normalHitChance, stageOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;

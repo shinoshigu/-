@@ -5,6 +5,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   const catalog = $('roster-catalog-grid');
   const category = $('roster-category');
   const search = $('roster-search');
+  const rosterVersion='2.7.3';
   const goal = $('roster-goal');
   const button = $('roster-recommend');
   const status = $('roster-status');
@@ -147,79 +148,130 @@ function initializeMoncolleRoster(rules, store, onApplied) {
 
   const pool = element('section','spare-gear');
   owned.before(pool);
-  const gearDraft=new Map();
   function renderSpares(){
-    const {tr,name,summary}=gearUI;
+    const {tr,name}=gearUI;
     const {types,combatKinds}=rules.gear;
     const kinds=store.fieldBoss?Object.keys(types):combatKinds;
-    const saved=store.spares.get(), rows=saved.filter(g=>kinds.includes(g.kind));
-    const title=element('h3','',tr('手持ちの装備','Gear inventory')+' · '+rows.reduce((s,g)=>s+g.qty,0)+tr('個',''));
-    const hint=element('p','gear-hint',tr('効果を入力して画像を押すと1個追加します。キャラに固定した装備はここに含めません。','Enter the effect and tap an image to add one spare. Do not include items already assigned to a monster.'));
+    const saved=store.spares.get();
+    const groups=Object.fromEntries(Object.keys(types).map(k=>[k,saved.filter(g=>g.kind===k)]));
+    const title=element('h3');
+    const hint=element('p','gear-hint',tr('装備ごとに所持数を決めて、1個ずつ効果を入力します。キャラに固定した装備は除いてください。','Set the quantity for each type, then enter the effect of each copy. Exclude gear fixed to a monster.'));
     const cards=element('div','equipment-gallery');
     const list=element('div','spare-list');
-    list.setAttribute('aria-live','polite');
-    function commit(items){
-      store.spares.set(items);
-      invalidate();
-      renderSpares();
+    function updateTitle(){
+      const total=kinds.reduce((n,k)=>n+groups[k].length,0);
+      title.replaceChildren(tr('手持ちの装備','Gear inventory')+' · '+total+tr('個',''),element('span','version','v'+rosterVersion));
     }
+    function saveCopies(){
+      store.spares.set(Object.values(groups).flat());
+      invalidate();
+      updateTitle();
+    }
+    updateTitle();
     for(const k of kinds){
       const {base,step,scale}=types[k];
+      const items=groups[k];
       const cell=element('div','equipment-cell');
-      const button=element('button','roster-card equipment-add');
-      button.type='button';
-      button.dataset.addGear=k;
-      button.setAttribute('aria-label',tr(name(k)+'を1個追加','Add one '+name(k)));
-      const count=rows.filter(g=>g.kind===k).reduce((s,g)=>s+g.qty,0);
-      button.append(gearUI.picture(k),element('span','roster-card-name',name(k)));
-      if(count)button.append(element('span','roster-count','×'+count));
-      const field=element('label','gear-amount');
-      const input=element('input');
-      input.type='number';input.inputMode=scale===1?'numeric':'decimal';
-      input.min=base/scale;input.max=(base+21*step)/scale;input.step=step/scale;
-      input.dataset.effect=k;input.required=true;
-      input.value=gearDraft.get(k)??input.min;
-      input.setAttribute('aria-label',name(k)+' · '+tr(...gearUI.desc[k]));
-      input.oninput=()=>{input.setCustomValidity('');gearDraft.set(k,input.value);};
-      const unit=k==='bell'?'×':k==='pouch'?tr('個','pcs'):'%';
-      if(k==='bell')field.append(unit,input);else field.append(input,unit);
-      const add=()=>{
-        if(!input.reportValidity())return;
-        const ticks=Math.round(input.valueAsNumber*scale);
-        if(saved.some(g=>g.kind===k && g.ticks===ticks && g.qty>=999)){
-          input.setCustomValidity(tr('同じ効果は999個までです。','Maximum 999 per effect.'));
-          input.reportValidity();input.setCustomValidity('');return;
-        }
-        gearDraft.set(k,input.value);
-        commit([...saved,{kind:k,ticks,qty:1}]);
-        pool.querySelector('[data-add-gear="'+k+'"]').focus({preventScroll:true});
-      };
-      button.onclick=add;
-      input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();add();}};
-      cell.append(button,field);
-      cards.append(cell);
-    }
-    for(const g of rows){
-      const row=element('div','spare-row');
-      const text=element('span');
-      text.append(gearUI.picture(g.kind),summary(g));
-      const adjust=n=>commit(saved.map(entry=>entry===g?{...entry,qty:n}:entry));
-      const change=(label,delta)=>{
-        const btn=element('button','',label);
+      const section=element('section','spare-group');
+      const fields=element('div','spare-fields');
+      const heading=element('h4');
+      heading.append(gearUI.picture(k),name(k),element('span','',tr(...gearUI.desc[k])));
+      section.append(heading,fields);
+      list.append(section);
+
+      const control=(text,label,cls='')=>{
+        const btn=element('button',cls,text);
         btn.type='button';
-        btn.disabled=delta>0 && g.qty>=999;
-        btn.setAttribute('aria-label',summary(g)+(delta>0?tr('を1個追加',' add one'):tr('を1個減らす',' remove one')));
-        btn.onclick=()=>adjust(g.qty+delta);
+        btn.setAttribute('aria-label',label);
         return btn;
       };
+      const addLabel=tr(name(k)+'を1個追加','Add one '+name(k));
+      const picture=control('',addLabel,'roster-card equipment-add');
+      picture.dataset.addGear=k;
+      picture.append(gearUI.picture(k),element('span','roster-card-name',name(k)));
+      const counter=element('div','gear-counter');
+      const minus=control('−',tr(name(k)+'の最後の1個を外す','Remove last '+name(k)));
+      const plus=control('＋',addLabel);
       const qty=element('input');
-      qty.type='number';qty.min=1;qty.max=999;qty.step=1;qty.required=true;qty.value=g.qty;
-      qty.setAttribute('aria-label',summary(g)+tr('の個数',' quantity'));
-      qty.onchange=()=>{if(qty.checkValidity())adjust(+qty.value);else qty.value=g.qty;};
-      const remove=element('button','spare-remove',tr('削除','Remove'));
-      remove.type='button';remove.onclick=()=>adjust(0);
-      row.append(text,change('−',-1),qty,change('＋',1),remove);
-      list.append(row);
+      qty.type='number';qty.inputMode='numeric';qty.min=0;qty.max=Math.max(999,items.length);
+      qty.step=1;qty.required=true;qty.dataset.gearCount=k;
+      qty.setAttribute('aria-label',name(k)+tr('の所持数',' quantity'));
+      counter.append(minus,qty,plus);
+      cell.append(picture,counter);
+      cards.append(cell);
+
+      function renderCopies(){
+        section.hidden=!items.length;
+        minus.disabled=!items.length;
+        plus.disabled=picture.disabled=items.length>=Number(qty.max);
+        fields.replaceChildren(...items.map((item,i)=>{
+          const row=element('div','spare-row');
+          const label=element('label','gear-amount');
+          const number=tr((i+1)+'個目','#'+(i+1));
+          label.append(element('span','',number));
+          const input=element('input');
+          input.type='number';input.inputMode=scale===1?'numeric':'decimal';
+          input.min=base/scale;input.max=(base+21*step)/scale;input.step=step/scale;
+          input.dataset.effect=k;input.dataset.copy=i;input.required=true;
+          input.value=item.ticks/scale;
+          input.setAttribute('aria-label',[name(k),number,tr(...gearUI.desc[k])].join(' '));
+          if(k==='bell')label.append('×',input);
+          else label.append(input,k==='pouch'?tr('個','pcs'):'%');
+          const edit=()=>{
+            if(!input.validity.valid)return;
+            const ticks=Math.round(input.valueAsNumber*scale);
+            if(item.ticks===ticks)return;
+            item.ticks=ticks;
+            saveCopies();
+          };
+          input.oninput=edit;
+          input.onchange=edit;
+          input.onblur=()=>{input.value=item.ticks/scale;};
+          input.onkeydown=e=>{
+            if(e.key!=='Enter')return;
+            e.preventDefault();
+            if(input.reportValidity())input.blur();
+          };
+          const remove=control('×',tr(name(k)+'の'+number+'を削除','Remove '+name(k)+' '+number),'spare-remove');
+          remove.onclick=()=>{
+            items.splice(i,1);
+            qty.value=items.length;
+            saveCopies();
+            renderCopies();
+          };
+          row.append(label,remove);
+          return row;
+        }));
+      }
+      // Retain the original tail while a multi-digit quantity is being edited.
+      let original;
+      function resize(count){
+        if(count===items.length)return;
+        if(count<items.length)items.length=count;
+        while(items.length<count)items.push(original?.[items.length]??{kind:k,ticks:base,qty:1});
+        saveCopies();
+        renderCopies();
+      }
+      qty.value=items.length;
+      qty.oninput=()=>{
+        original??=items.slice();
+        if(qty.validity.valid)resize(qty.valueAsNumber);
+      };
+      qty.onchange=()=>{if(qty.validity.valid)resize(qty.valueAsNumber);};
+      qty.onblur=()=>{original=undefined;qty.value=items.length;};
+      qty.onkeydown=e=>{
+        if(e.key!=='Enter')return;
+        e.preventDefault();
+        if(qty.reportValidity())(fields.querySelector('input')??picture).focus();
+      };
+      const adjust=delta=>{
+        original=undefined;
+        resize(items.length+delta);
+        qty.value=items.length;
+      };
+      minus.onclick=()=>adjust(-1);
+      picture.onclick=plus.onclick=()=>adjust(1);
+      renderCopies();
     }
     const info=element('p','gear-hint',tr('腕輪は火力、お守りと盾は耐久を補うように空き枠に配ります。','Bracelets go to strong attackers. Charms and shields help less durable monsters.'));
     if(store.fieldBoss)info.append(tr('ポーチと鈴は中ボス報酬用です。',' Pouches and bells affect field boss loot only.'));
@@ -373,6 +425,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     if(!store.fieldBoss)return;
     const field=goal.value==='field';
     $('burst-controls').hidden=!field;
+    $('burst-hp-controls').hidden=!field;
     $('burst-guide').hidden=!field;
     $('stage-guide').hidden=field;
   }
