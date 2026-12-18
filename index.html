@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.7.1</title>
-  <script defer src="./assets/js/locale.js?v=2.7.1"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.1">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.1">
-  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.1">
-  <script defer src="./assets/js/equipment.js?v=2.7.1"></script>
-  <script defer src="./assets/js/equipment-ui.js?v=2.7.1"></script>
+  <title>ステージ戦計算機 v2.7.2</title>
+  <script defer src="./assets/js/locale.js?v=2.7.2"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.2">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.2">
+  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.2">
+  <script defer src="./assets/js/equipment.js?v=2.7.2"></script>
+  <script defer src="./assets/js/equipment-ui.js?v=2.7.2"></script>
 </head>
 <body>
 <main class="wrap">
@@ -22,7 +22,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.7.1</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.7.2</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -106,10 +106,17 @@
             <option value="6">最初の6秒</option>
           </select>
         </div>
+        <div class="field" id="burst-hp-controls" hidden>
+          <label for="burst-hp">中ボスの残りHP</label>
+          <select id="burst-hp">
+            <option value="high">50%超</option>
+            <option value="low">50%以下</option>
+          </select>
+        </div>
         <button class="primary" type="button" id="roster-recommend" disabled>おすすめ編成を計算</button>
       </div>
       <p class="muted" id="stage-guide">手持ちから候補を絞り、現在の設定で効率を比較します。</p>
-      <p class="muted" id="burst-guide" hidden>中ボス1体への開幕ダメージを比較します。全員が0秒に攻撃し、通常戦の間隔で全弾命中と仮定します。終了時刻の攻撃とHP条件付きの特性は含みません。</p>
+      <p class="muted" id="burst-guide" hidden>ステージ戦の攻撃間隔・命中率・特性で、中ボス1体へのダメージ期待値を比較します。全員が0秒から攻撃し、選んだHP帯が続く想定です。HP半分以下ではツクヨミのダメージが3倍になります。</p>
       <p class="muted">ツクヨミは1体で2枠使います。「7体で編成」では1枠のキャラを7体選びます。</p>
       <p id="roster-status" class="muted" role="status"></p>
       <div id="roster-result" hidden>
@@ -263,20 +270,20 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.7.1" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.7.1"></script>
-<script src="./assets/js/characters.js?v=2.7.1" defer></script>
-<script src="./assets/js/simulation.js?v=2.7.1" defer></script>
-<script src="./assets/js/roster-model.js?v=2.7.1" defer></script>
-<script src="./assets/js/stage.js?v=2.7.1" defer></script>
-<script src="./assets/js/roster.js?v=2.7.1" defer></script>
-<script src="./assets/js/level-label.js?v=2.7.1" defer></script>
-<script src="./assets/js/card-row.js?v=2.7.1" defer></script>
-<script src="./assets/js/small-labels.js?v=2.7.1" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.7.1" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.7.1" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.7.1" defer></script>
-<script src="./assets/js/image-import.js?v=2.7.1" defer></script>
-<script src="./assets/js/startup.js?v=2.7.1" defer></script>
+<script src="./assets/js/boss-model.js?v=2.7.2" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.7.2"></script>
+<script src="./assets/js/characters.js?v=2.7.2" defer></script>
+<script src="./assets/js/simulation.js?v=2.7.2" defer></script>
+<script src="./assets/js/roster-model.js?v=2.7.2" defer></script>
+<script src="./assets/js/stage.js?v=2.7.2" defer></script>
+<script src="./assets/js/roster.js?v=2.7.2" defer></script>
+<script src="./assets/js/level-label.js?v=2.7.2" defer></script>
+<script src="./assets/js/card-row.js?v=2.7.2" defer></script>
+<script src="./assets/js/small-labels.js?v=2.7.2" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.7.2" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.7.2" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.7.2" defer></script>
+<script src="./assets/js/image-import.js?v=2.7.2" defer></script>
+<script src="./assets/js/startup.js?v=2.7.2" defer></script>
 </body>
 </html>

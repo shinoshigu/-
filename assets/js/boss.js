@@ -368,7 +368,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.7.1';
+    let url='../assets/js/boss-battle.js?v=2.7.2';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -387,7 +387,7 @@ function initializeBossRoster() {
     get:()=>activeTeam===0?personal.get():state.allyGear[activeTeam-1],
     set(rows){
       if(activeTeam===0)personal.set(rows);
-      else { state.allyGear[activeTeam-1]=rules.gear.inventory(rows);save(); }
+      else { state.allyGear[activeTeam-1]=rules.gear.inventoryCopies(rows);save(); }
     }
   };
   let ownRoster = storage.get();
@@ -548,7 +548,7 @@ function update() {
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
-          state.allyGear[i]=rules.gear.inventory(old.allyGear?.[i]);
+          state.allyGear[i]=rules.gear.inventoryCopies(old.allyGear?.[i]);
           state.allyRosters[i]=normalizeOwnedRoster(old.allyRosters?.[i],rules);
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;

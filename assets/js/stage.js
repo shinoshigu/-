@@ -587,9 +587,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.7.1', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.7.2', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.7.1-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.7.2-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -623,7 +623,8 @@ function initializeMoncolleStage(rules) {
       },
       recommend(items, goal, isCurrent) {
         if(goal==='field')return recommendOwnedParty(items,{
-          goal, rules, size:stagePartySize, slotCost:stageSlotCost, spares:spareStorage.get(),
+          goal, rules, simulation, size:stagePartySize, slotCost:stageSlotCost, spares:spareStorage.get(),
+          halfHp:$('burst-hp').value==='low',
           sevenMonsters:$('roster-size').value==='seven', seconds:Number($('burst-window').value),
         });
         const settings = { rebirth: Number(state.rebirth), skill: Number(state.skill), premiumRate: Number(state.premiumRate) };
@@ -649,10 +650,10 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size', 'burst-window'],
-      summary({ stage, hour, foodHour, items, hasResult, field, first, burst, six }) {
+      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size', 'burst-window', 'burst-hp'],
+      summary({ stage, hour, foodHour, items, hasResult, field, first, burst, six, hitChance }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
-        if(field)return t('中ボス単体 · {0}体 · {1}/7枠 · 初撃 {2} · 3秒 {3} · 6秒 {4}',items.length,used,formatStat(first),formatStat(burst),formatStat(six));
+        if(field)return t('中ボス単体 · {0}体 · {1}/7枠 · 命中率 {5}% · 初撃 {2} · 3秒 {3} · 6秒 {4}',items.length,used,formatStat(first),formatStat(burst),formatStat(six),Number((hitChance*100).toFixed(1)));
         return hasResult
           ? t('ステージ{0} · {1}体 · {2}/7枠 · {3} · 餌 {4}/時', stage, items.length, used, formatHourly(hour), formatCount(foodHour))
           : t('指定した効率を計算できるステージなし · {0}体 · {1}/7枠', items.length, used);
