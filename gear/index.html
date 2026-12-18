@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>装備計算機 v2.7.1</title>
+  <script defer src="../assets/js/locale.js?v=2.7.1"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=2.7.1">
+  <link rel="stylesheet" href="../assets/css/equipment.css?v=2.7.1">
+  <script defer src="../assets/js/equipment.js?v=2.7.1"></script>
+  <script defer src="../assets/js/equipment-ui.js?v=2.7.1"></script>
+  <script defer src="../assets/js/gear-page.js?v=2.7.1"></script>
+</head>
+<body>
+<main class="wrap forge">
+  <nav class="mode-nav" aria-label="計算機の切り替え">
+    <a class="mode-link" href="../index.html">ステージ</a>
+    <a class="mode-link" href="../boss/index.html">ボス</a>
+    <a class="mode-link" href="../food/index.html">経験値</a>
+    <a class="mode-link active" href="./index.html" aria-current="page">装備</a>
+    <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
+  </nav>
+  <section class="panel">
+    <h1>装備計算機 <span class="version">v2.7.1</span></h1>
+    <p class="muted" id="intro"></p>
+    <div class="gear-choices" id="kinds"></div>
+    <div class="grid setup">
+      <div class="field"><label for="current" id="stat"></label><select id="current"></select></div>
+      <div class="field"><label for="left" id="tries"></label><select id="left"></select></div>
+    </div>
+    <div class="goal-row">
+      <label><input type="checkbox" id="aim"> <span id="goal"></span></label>
+      <select id="target" aria-labelledby="goal" hidden></select>
+    </div>
+    <div class="gear-hint" id="scope"></div>
+  </section>
+  <section class="panel">
+    <div class="stock-head">
+      <h2 id="books"></h2>
+      <label><input type="checkbox" id="unlimited"> <span id="unlimited-label"></span></label>
+    </div>
+    <p class="gear-hint" id="mix-guide"></p>
+    <div id="book-grid"></div>
+    <div class="recommend"><div><strong id="best-title"></strong><div id="best-result"></div></div><button type="button" class="primary" id="use-best"></button></div>
+    <div class="limit"><span id="budget"></span><button type="button" id="clear"></button></div>
+    <div class="stats" aria-live="polite">
+      <div class="stat"><div class="small" id="chance-label"></div><div class="value" id="chance"></div></div>
+      <div class="stat"><div class="small" id="mean-label"></div><div class="value" id="mean"></div></div>
+      <div class="stat"><div class="small" id="max-label"></div><div class="value" id="max"></div></div>
+    </div>
+    <p class="gear-hint" id="assume"></p>
+    <h2 id="outcome-title"></h2>
+    <div id="outcomes"></div>
+  </section>
+  <section class="panel" id="loot">
+    <h2 id="loot-title"></h2>
+    <div class="gear-fields"><label><span id="pouch-label"></span><select id="pouch"></select></label><label><span id="bell-label"></span><select id="bell"></select></label></div>
+  </section>
+</main>
+</body>
+</html>

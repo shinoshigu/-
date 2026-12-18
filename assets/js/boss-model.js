@@ -1,6 +1,7 @@
 // Boss HP and attack use their own stat scale.
 (function(root) {
   'use strict';
+  const gear = typeof module==='object' && module.exports ? require('./equipment.js') : root.moncolleGear || moncolleGear;
   const equivalents = Object.freeze({
     gomera:40, nyarowin:50, kabochild:50, doppa:50, awakenedNyarowin:60,
     charlotte:60, kyonshina:62, mikon:62, ponja:62, nyantaClaus:64, winter:68, santaW25:69,
@@ -62,12 +63,13 @@
       ? ({shiny:1.25, dark:1.5, rainbow:2}[slot.mutation] || 1) : 2;
     const attackBase = baseAttack(number);
     const growth = levelFactor(slot.level);
-    const attack = attackBase * form * growth;
-    const hp = (8000 + 8*attackBase) * form * (0.6 + 0.4*growth) * (1 + 0.05*limitBreak);
+    const mods = gear.effects(slot.gear);
+    const attack = attackBase * form * growth * mods.attack;
+    const hp = (8000 + 8*attackBase) * form * (0.6 + 0.4*growth) * (1 + 0.05*limitBreak) * mods.hp;
     const damageMultiplier = {yamata:1.5, kingNidra:1.15}[entry.id] || 1;
     const provisional = entry.category === 'illusion' && ['dark','awakened'].includes(slot.mutation)
       && !(entry.id === 'lovril' && slot.mutation === 'awakened');
-    return {hp, attack, expected:attack*damageMultiplier, paired, damageMultiplier, provisional};
+    return {hp, attack, reduction:mods.reduction, expected:attack*damageMultiplier, paired, damageMultiplier, provisional};
   }
   function resolveParty(chars, rules) {
     const paired = rules.pairedSlots(chars);

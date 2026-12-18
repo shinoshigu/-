@@ -16,7 +16,7 @@ async function recommendBossRoster(items, options) {
   return highest ? { ...highest, targetRate } : { message: 'ボスHPと出目の設定を確認してください。' };
 }
 
-async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, targetRate, teamIndex = 0, resolve, synergyIds, isCurrent, pause }) {
+async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, targetRate, teamIndex = 0, resolve, equip, synergyIds, isCurrent, pause }) {
   if (!isCurrent()) return null;
   const boss = baseJob.bosses[difficulty];
   const dice = baseJob.rollTargets.map((threshold, team) => {
@@ -32,7 +32,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
   const roster = items.flatMap((item, index) => {
     const [unit] = resolve([item]);
     if (!(unit.attack > 0 && unit.hp > 0)) return [];
-    const key = [item.catalogId, item.level, item.mutation, item.limitBreak].join('/');
+    const key = [item.catalogId, item.level, item.mutation, item.limitBreak, JSON.stringify(item.gear || [])].join('/');
     const count = (quantity.get(key) || 0) + 1;
     quantity.set(key, count);
     return count <= 3 ? [{ item, unit, index, key }] : [];
@@ -43,7 +43,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     if (!baseJob.flags.death) return 120;
     const evade = baseJob.flags.evasion ? unit.evade + dodgeBonus : 0;
     const damageRate = boss.damage * (2 + baseJob.specialFactor) / 18;
-    const incoming = damageRate * (1 - evade) - unit.hp * healRate;
+    const incoming = damageRate * (1 - evade) * (1 - (unit.reduction || 0)) - unit.hp * healRate;
     return Math.min(120, Math.max(6, unit.hp / Math.max(1, incoming)));
   }
 
@@ -88,7 +88,8 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     const key = team.map(copy => copy.key).sort().join('|');
     if (!seen.has(key)) {
       seen.add(key);
-      const items = team.map(copy => copy.item);
+      const original = team.map(copy => copy.item);
+      const items = equip ? equip(original,resolve(original),attack) : original;
       const units = resolve(items);
       const dodge = baseJob.flags.traits && units.some(unit => unit.trait === 'jk') ? baseJob.traits.jkDodge : 0;
       const heals = baseJob.flags.traits && baseJob.flags.heal;

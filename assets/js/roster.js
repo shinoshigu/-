@@ -134,10 +134,80 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       fields.append(field);
     }
     row.append(fields);
+    gearUI.strip(row,item,plainName(entry)+' · '+t('{0}体目',number),gear=>{
+      const items=[...store.get()];
+      if(items[index]?.catalogId!==item.catalogId)return;
+      items[index]={...items[index],gear};
+      store.set(items);
+      invalidate();
+      renderOwned();
+    },true);
     return row;
   }
 
+  const pool = element('section','spare-gear');
+  owned.before(pool);
+  function renderSpares(){
+    const {tr,choices,name,mark}=gearUI;
+    const rows=store.spares.get();
+    const title=element('h3','',tr('手持ちの装備','Gear inventory')+' · '+rows.reduce((s,g)=>s+g.qty,0)+tr('個',''));
+    const hint=element('p','gear-hint',tr('キャラごとに指定した装備は固定です。ここには余っている装備を登録してください。おすすめ編成の空き枠に、腕輪は火力の高い順、お守りと盾は耐久の低い順に割り振ります。','Keep assigned gear on its owner. Add spare items here. Suggestions give bracelets to strong attackers and charms and shields to less durable monsters.'));
+    const form=element('div','spare-controls');
+    const kind=element('select'),ticks=element('select'),qty=element('input'),add=element('button','',tr('＋ 追加','＋ Add'));
+    kind.id='spare-kind';ticks.id='spare-value';qty.id='spare-qty';add.id='spare-add';
+    qty.type='number';qty.min=1;qty.max=999;qty.step=1;qty.value=1;qty.inputMode='numeric';qty.required=true;
+    add.type='button';
+    for(const k of rules.gear.combatKinds)kind.add(new Option(name(k),k));
+    kind.value=pool.querySelector('#spare-kind')?.value||'arm';
+    kind.onchange=()=>choices(ticks,kind.value,false);
+    kind.onchange();
+    const last=pool.querySelector('#spare-value')?.value;
+    if(last)ticks.value=last;
+    for(const [text,input] of [[tr('種類','Type'),kind],[tr('効果','Effect'),ticks],[tr('個数','Qty'),qty]]){
+      const field=element('label','field');
+      field.append(element('span','',text),input);form.append(field);
+    }
+    function commit(items){
+      store.spares.set(items);
+      invalidate();
+      renderSpares();
+    }
+    add.onclick=()=>{
+      if(!qty.reportValidity())return;
+      const existing=rows.find(g=>g.kind===kind.value && g.ticks===+ticks.value);
+      if((existing?.qty||0)+Number(qty.value)>999){
+        qty.setCustomValidity(tr('同じ効果は合計999個までです。','Maximum 999 per value.'));
+        qty.reportValidity();qty.setCustomValidity('');return;
+      }
+      commit([...rows,{kind:kind.value,ticks:+ticks.value,qty:+qty.value}]);
+    };
+    form.append(add);
+    const list=element('div','spare-list');
+    list.setAttribute('aria-live','polite');
+    rows.forEach((g,i)=>{
+      const row=element('div','spare-row');
+      const text=element('span');
+      text.innerHTML=mark(g.kind);
+      text.append(gearUI.summary(g));
+      row.append(text);
+      function adjust(delta){
+        const btn=element('button','',delta===1?'＋':'−');
+        btn.type='button';
+        btn.disabled=delta===1 && g.qty>=999;
+        btn.setAttribute('aria-label',gearUI.summary(g)+(delta>0?tr('を1個追加',' add one'):tr('を1個減らす',' remove one')));
+        btn.onclick=()=>commit(rows.map((entry,j)=>j===i?{...g,qty:g.qty+delta}:entry));
+        return btn;
+      }
+      const remove=element('button','spare-remove',tr('削除','Remove'));
+      remove.type='button';
+      remove.onclick=()=>commit(rows.filter((_,j)=>i!==j));
+      row.append(adjust(-1),element('strong','',g.qty),adjust(1),remove);
+      list.append(row);
+    });
+    pool.replaceChildren(title,hint,form,list);
+  }
   function renderOwned() {
+    renderSpares();
     const groups = new Map();
     for (const [index, item] of store.get().entries()) {
       if (!groups.has(item.catalogId)) groups.set(item.catalogId, []);
@@ -175,6 +245,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
         rules.supportsLimitBreak(entry.category) && t('{0}凸', item.limitBreak),
       ].filter(Boolean).join(' · ');
       card.append(icon(entry), element('strong', '', plainName(entry)), element('span', 'muted', traits));
+      if (item.gear?.length) card.append(element('small','muted',item.gear.map(gearUI.summary).join(' · ')));
       return card;
     }));
   }
@@ -185,7 +256,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const catalogId = card.dataset.catalogId;
     const items = store.get();
     const previous = items.findLast(item => item.catalogId === catalogId);
-    store.set([...items, { ...previous, catalogId }]);
+    store.set([...items, { ...previous, catalogId, gear:[] }]);
     renderOwned();
     renderCatalogCounts();
     invalidate();

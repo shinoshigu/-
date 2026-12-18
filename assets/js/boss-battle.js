@@ -106,8 +106,9 @@ function createBossBattle() {
           if (flags.evasion && (!special||flags.specialDodge) && evade>0 && rng()<evade) {
             dodges++; continue;
           }
-          taken+=Math.min(hp[i],damage);
-          hp[i]=Math.max(0,hp[i]-damage);
+          const received=damage*(1-(u.reduction||0));
+          taken+=Math.min(hp[i],received);
+          hp[i]=Math.max(0,hp[i]-received);
           if (hp[i]===0) {
             if (flags.death) { down[i]=time; remaining--; }
             else hp[i]=Math.min(1,u.hp);

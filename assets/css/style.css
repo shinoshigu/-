@@ -17,7 +17,7 @@ body { margin: 0; padding: 22px 12px; }
 }
 .mode-nav {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
   padding: 6px;
   margin: 0 0 14px;

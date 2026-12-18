@@ -4,6 +4,10 @@ function createMoncolleCharacters(data) {
   const bossRules = typeof module === 'object' && module.exports
     ? require('./boss-model.js') : globalThis.moncolleBossModel;
 
+  const gear = typeof module==='object' && module.exports ? require('./equipment.js') : moncolleGear;
+  // December bag stats. Raid values stay on their separately measured scale.
+  const stageRanks = {...bossRules.equivalents, yamata:72, ayatsuritch:73};
+  const pairRank = stageRanks.ayatsuritch;
   const CHARACTERS = data.traits;
   const MUTATIONS = data.mutations;
   const growth = data.normalGrowth;
@@ -49,7 +53,7 @@ function createMoncolleCharacters(data) {
       throw new Error('キャラID・名前・カテゴリを確認してください ' + id);
     if (modelId && modelIds.has(modelId)) throw new Error('画像モデルIDが重複しています ' + modelId);
     if (modelId) modelIds.add(modelId);
-    const { hp, attack } = category === 'normal' ? normalStats.get(no) : rainbowStats(bossRules.equivalents[id]);
+    const { hp, attack } = category === 'normal' ? normalStats.get(no) : rainbowStats(stageRanks[id]);
     const character = row.character ?? 'none';
     if (!Number.isFinite(hp) || hp <= 0 || !Number.isFinite(attack) || attack <= 0 || !Object.hasOwn(CHARACTERS, character))
       throw new Error('基礎ステータス・特性を確認してください ' + id);
@@ -104,8 +108,7 @@ function createMoncolleCharacters(data) {
     if (enemyType === 'boss') {
       return bossRules.characterStats(entry, {mutation, level}, paired, 0).attack;
     }
-    // Paired Lv120/125 at 10 limit breaks display 104.7M/108.5M.
-    const base = paired && (entry.id === 'mikon' || entry.id === 'ponja') ? rainbowStats(bossRules.pairedRainbowNo).attack : entry.attack;
+    const base = paired && (entry.id === 'mikon' || entry.id === 'ponja') ? rainbowStats(pairRank).attack : entry.attack;
     const form = {category:entry.category, mutation, limitBreak};
     return base * levelGrowth(level) * mutationMultiplier(form) * limitBreakMultiplier(form);
   }
@@ -122,15 +125,16 @@ function createMoncolleCharacters(data) {
       bossRules.hasTrueTrio(chars.slice(0, BOSS_MODEL.charactersPerPlayer));
     return chars.map((c,index) => {
       const entry = CATALOG_BY_ID[c.catalogId];
+      const mods = gear.effects(c.gear);
       const levelMultiplier = levelGrowth(c.level);
       if (entry && entry.category === c.category) {
         const truePair = truePowerIndexes.has(index);
-        const baseHp = truePair ? rainbowStats(bossRules.pairedRainbowNo).hp : entry.hp;
+        const baseHp = truePair ? rainbowStats(pairRank).hp : entry.hp;
         const growthMultiplier = levelMultiplier * mutationMultiplier(c);
         const limitMultiplier = limitBreakMultiplier(c);
         const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c),trioActive) : null;
         const power = raid?.attack ?? attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair);
-        return { power, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive && Object.hasOwn(bossRules.trioEquivalents, entry.id), bossDodge:bossDodgeRate(c) };
+        return { power:raid ? power : power*mods.attack, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier*mods.hp, reduction:mods.reduction, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive && Object.hasOwn(bossRules.trioEquivalents, entry.id), bossDodge:bossDodgeRate(c) };
       }
       if (Object.hasOwn(categories, c.category)) {
         return { power:0, hp:0, type:attackType(c.category), character:'none', name:'未選択', truePair:false, bossDodge:bossDodgeRate(c) };
@@ -138,11 +142,11 @@ function createMoncolleCharacters(data) {
       const attack = Math.max(0,Number(c.manualAttack)||0) * (UNITS[c.manualAttackUnit]||1);
       const enteredHp = Math.max(0,Number(c.manualHp)||0) * (UNITS[c.manualHpUnit]||1);
       const hp = (enteredHp || attack*20) * levelMultiplier;
-      return { power:attack*levelMultiplier, hp, type:c.manualType || 'normal', character:c.manualCharacter||'none', name:c.manualName||'手動入力', truePair:false, bossDodge:0 };
+      return { power:attack*levelMultiplier*mods.attack, hp:hp*mods.hp, reduction:mods.reduction, type:c.manualType || 'normal', character:c.manualCharacter||'none', name:c.manualName||'手動入力', truePair:false, bossDodge:0 };
     });
   }
 
-  return { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, STAGE_PERIODS_BY_CHARACTER, stageAttackPeriod, attackType, supportsLimitBreak,
+  return { gear, CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL, CATEGORY_LABELS, ATTACK_PERIODS, STAGE_PERIODS_BY_CHARACTER, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, savedCategory, catalogLabel, formatStat, attackAtLevel, pairedSlots, resolveParty };
 }
 

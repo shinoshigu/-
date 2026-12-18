@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.6.3</title>
-  <script defer src="./assets/js/locale.js?v=2.6.3"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.6.3">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.6.3">
+  <title>ステージ戦計算機 v2.7.1</title>
+  <script defer src="./assets/js/locale.js?v=2.7.1"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.1">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.1">
+  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.1">
+  <script defer src="./assets/js/equipment.js?v=2.7.1"></script>
+  <script defer src="./assets/js/equipment-ui.js?v=2.7.1"></script>
 </head>
 <body>
 <main class="wrap">
@@ -14,11 +17,12 @@
     <a class="mode-link active" href="./index.html" aria-current="page">ステージ</a>
     <a class="mode-link" href="./boss/index.html">ボス</a>
     <a class="mode-link" href="./food/index.html">経験値</a>
+    <a class="mode-link" href="./gear/index.html">装備</a>
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.6.3</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.7.1</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -51,6 +55,7 @@
         <button class="primary" id="partyImageAnalyze" type="button" disabled>画像を解析</button>
       </div>
       <p class="image-recommend">編成が横一列に写った画像がおすすめです。解析結果は下の編成に直接反映されます。</p>
+      <p class="gear-hint">解析後、装備の％は手動で選んでください。</p>
       <div id="partyImageWorkspace" hidden>
         <canvas class="image-preview" id="partyImagePreview" aria-label="解析する編成部分のプレビュー"></canvas>
         <div class="image-crop-actions"><button id="partyAutoCrop" type="button">編成部分を自動検出</button></div>
@@ -69,6 +74,7 @@
 
     <div id="party-manual-box">
       <p class="muted">ツクヨミは2枠使います。選ぶと直下の入力欄が隠れます。</p>
+      <p class="gear-hint">腕輪は攻撃力、お守りは最大HP、盾はダメージ軽減。装備中の％を選んでください。</p>
       <div class="chars" id="chars"></div>
       <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
     </div>
@@ -247,20 +253,20 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.6.3" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.6.3"></script>
-<script src="./assets/js/characters.js?v=2.6.3" defer></script>
-<script src="./assets/js/simulation.js?v=2.6.3" defer></script>
-<script src="./assets/js/roster-model.js?v=2.6.3" defer></script>
-<script src="./assets/js/stage.js?v=2.6.3" defer></script>
-<script src="./assets/js/roster.js?v=2.6.3" defer></script>
-<script src="./assets/js/level-label.js?v=2.6.3" defer></script>
-<script src="./assets/js/card-row.js?v=2.6.3" defer></script>
-<script src="./assets/js/small-labels.js?v=2.6.3" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.6.3" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.6.3" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.6.3" defer></script>
-<script src="./assets/js/image-import.js?v=2.6.3" defer></script>
-<script src="./assets/js/startup.js?v=2.6.3" defer></script>
+<script src="./assets/js/boss-model.js?v=2.7.1" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.7.1"></script>
+<script src="./assets/js/characters.js?v=2.7.1" defer></script>
+<script src="./assets/js/simulation.js?v=2.7.1" defer></script>
+<script src="./assets/js/roster-model.js?v=2.7.1" defer></script>
+<script src="./assets/js/stage.js?v=2.7.1" defer></script>
+<script src="./assets/js/roster.js?v=2.7.1" defer></script>
+<script src="./assets/js/level-label.js?v=2.7.1" defer></script>
+<script src="./assets/js/card-row.js?v=2.7.1" defer></script>
+<script src="./assets/js/small-labels.js?v=2.7.1" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.7.1" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.7.1" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.7.1" defer></script>
+<script src="./assets/js/image-import.js?v=2.7.1" defer></script>
+<script src="./assets/js/startup.js?v=2.7.1" defer></script>
 </body>
 </html>

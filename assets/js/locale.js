@@ -2,6 +2,10 @@
 const moncolleLocale = (() => {
   'use strict';
   const english = {
+    "装備": "Gear",
+    "解析後、装備の％は手動で選んでください。": "Select your gear percentages manually after importing.",
+    "装備計算機": "Gear calculator",
+    "腕輪は攻撃力、お守りは最大HP、盾はダメージ軽減。装備中の％を選んでください。": "Select the equipped values for attack, max HP and damage reduction.",
     "通常戦の命中率（推定）": "Estimated accuracy in stage battles",
     "7対7の命中率（味方・敵共通）": "Accuracy in a 7 vs. 7 battle (both sides)",
     "攻撃する側の生存数が少ないほど射線が通りやすくなり、1体なら必ず当たります。味方と敵で別々に計算し、ツクヨミは1体と数えます。7体のときの初期値は暫定で60%です。": "Fewer living teammates means fewer blocked shots. A lone attacker always hits. Each side is evaluated separately, and Tsukuyomi counts as one monster. The 60% default for seven attackers is provisional.",

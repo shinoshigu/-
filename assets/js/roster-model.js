@@ -6,20 +6,38 @@ function normalizeOwnedRoster(items, rules) {
     if (!entry) return [];
     const { id: catalogId, category } = entry;
     const mutation = Object.hasOwn(rules.MUTATIONS[category] || {}, item.mutation) ? item.mutation : 'normal';
+    const gear = rules.gear.combat(item.gear);
     return [{
-      catalogId, category, mutation, level: bounded(item.level, 1, 150),
+      ...(gear.length ? {gear} : {}), catalogId, category, mutation, level: bounded(item.level, 1, 150),
       limitBreak: rules.supportsLimitBreak(category) ? bounded(item.limitBreak, 0, 10) : 0,
     }];
   });
 }
 
-const ownedRosterKey = 'moncolle-owned-roster-v1';
+const spareGearKey='moncolle-spare-gear-v27';
+function spareGearStorage(rules){
+  let memory=[];
+  return {
+    get(){
+      try {
+        const value=localStorage.getItem(spareGearKey);
+        return value===null?memory:rules.gear.inventory(JSON.parse(value));
+      }
+      catch { return memory; }
+    },
+    set(rows){
+      memory=rules.gear.inventory(rows);
+      try { localStorage.setItem(spareGearKey,JSON.stringify(memory)); } catch {}
+    },
+  };
+}
+const ownedRosterKey = 'moncolle-owned-roster-v27';
 
 function ownedRosterStorage(rules) {
   return {
     get(fallback = []) {
       try {
-        const saved = JSON.parse(localStorage.getItem(ownedRosterKey));
+        const saved = JSON.parse(localStorage.getItem(ownedRosterKey) ?? localStorage.getItem('moncolle-owned-roster-v1'));
         if (Array.isArray(saved)) return normalizeOwnedRoster(saved, rules);
         const legacy = JSON.parse(localStorage.getItem('stage-calculator-v19'));
         if (Array.isArray(legacy?.roster)) return normalizeOwnedRoster(legacy.roster, rules);
@@ -51,11 +69,10 @@ async function recommendOwnedParty(items, options) {
   const { estimate, rankStages, gemMultiplier, foodRates, stageCount, MODEL } = simulation;
   const { rebirth, skill, premiumRate } = settings;
   const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
-  const combatScore = party => party.reduce((sum, unit) => {
-    const targets = unit.character === 'tsukuyomi' ? 3 : 1;
-    return sum + targets * unit.power / rules.stageAttackPeriod(unit);
-  }, 0);
-  const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak].join('/');
+  const damage=unit=>(unit.character==='tsukuyomi'?3:1)*unit.power/rules.stageAttackPeriod(unit);
+  const combatScore = party => party.reduce((sum, unit) => sum+damage(unit), 0);
+  const equip=team=>options.spares?.length?rules.gear.allocate(team,options.spares,resolve(team),damage):team;
+  const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak, JSON.stringify(item.gear || [])].join('/');
   const counts = new Map();
   const roster = normalizeOwnedRoster(items, rules).filter(item => {
     if (sevenMonsters && slotCost(item) !== 1) return false;
@@ -87,7 +104,7 @@ async function recommendOwnedParty(items, options) {
         const nextKey = candidate.key + '|' + key;
         if (expanded.has(nextKey)) continue;
         const team = [...candidate.items, item];
-        expanded.set(nextKey, { items: team, key: nextKey, score: heuristics(resolve(team)) });
+        expanded.set(nextKey, { items: team, key: nextKey, score: heuristics(resolve(equip(team))) });
       }
       const kept = [...expanded.values()].sort((a, b) => b.score - a.score).slice(0, width);
       frontier[used + cost] = new Map(kept.map(candidate => [candidate.key, candidate]));
@@ -121,7 +138,7 @@ async function recommendOwnedParty(items, options) {
 
   const screened = [];
   for (const candidate of candidates) {
-    const result = await evaluate(candidate.items, false);
+    const result = await evaluate(equip(candidate.items), false);
     if (!result) return null;
     screened.push(result);
   }

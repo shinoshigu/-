@@ -39,7 +39,7 @@ function initializeMoncolleStage(rules) {
   const matchesName = (entry, query) => [catalogLabel(entry), entry.name, entry.nameEn, entry.id]
     .some(value => value && value.toLowerCase() === query);
   const GEM_UNITS = [['QiD',48],['QD',45],['Td',42],['Dd',39],['Ud',36],['Dc',33],['No',30],['Oc',27],['Sp',24],['Sx',21],['Qi',18],['Qa',15],['T',12],['B',9],['M',6],['K',3]];
-  const STORAGE = 'stage-calculator-v19';
+  const STORAGE = 'stage-calculator-v27';
   const PREVIOUS_STORAGE = 'stage-calculator-v18.10-20261127';
   const OLD_STORAGES = ['stage-calculator-v18.9-20261127', 'stage-calculator-v18.8-20261127', 'stage-calculator-v18.7-20261127', 'stage-calculator-v18.6-20261126', 'stage-calculator-v18.5-20261126', 'stage-calculator-v18.4-20261126', 'stage-calculator-v18.3-20261126', 'stage-calculator-v18-20261125', 'stage-calculator-v17.8-20261124', 'stage-calculator-v17.7-20261124', 'stage-calculator-v17.6-20261123', 'stage-calculator-v17.5-20261123', 'stage-calculator-v17.4-20261122', 'stage-calculator-v17.3-20261122', 'stage-calculator-v17.2-20261121', 'stage-calculator-v17.1-20261121', 'stage-calculator-v17-20261121', 'stage-calculator-v16-20261121', 'stage-calculator-v15-20261119', 'stage-calculator-v14-20261119', 'stage-calculator-v13-20261119', 'stage-calculator-v12-20261119', 'stage-calculator-v10-20261117'];
 
@@ -72,7 +72,7 @@ function initializeMoncolleStage(rules) {
       const allowedMutation = MUTATIONS[category] || {};
       const mutation = Object.hasOwn(allowedMutation, c.mutation) ? c.mutation : 'normal';
       return {
-        ...emptyChar(), ...c, category, level:String(level), limitBreak:String(limitBreak), mutation,
+        ...emptyChar(), ...c, gear:rules.gear.combat(c.gear), category, level:String(level), limitBreak:String(limitBreak), mutation,
         manualName: ['特性なし','特性無し'].includes(String(c.manualName || '').trim()) ? '' : String(c.manualName || ''),
         catalogId: CATALOG_BY_ID[c.catalogId]?.category === category ? c.catalogId : '',
         manualAttackUnit: Object.hasOwn(UNITS,c.manualAttackUnit) ? c.manualAttackUnit : 'M',
@@ -112,13 +112,15 @@ function initializeMoncolleStage(rules) {
   let state = emptyState();
   let imageReviews = [];
   try {
-    const stored = localStorage.getItem(STORAGE) || localStorage.getItem(PREVIOUS_STORAGE) || OLD_STORAGES.map(key => localStorage.getItem(key)).find(Boolean);
+    const stored = localStorage.getItem(STORAGE) || localStorage.getItem('stage-calculator-v19') || localStorage.getItem(PREVIOUS_STORAGE) || OLD_STORAGES.map(key => localStorage.getItem(key)).find(Boolean);
     if (stored) state = validate(JSON.parse(stored));
   } catch (_) {}
 
   const rosterStorage = ownedRosterStorage(rules);
+  const spareStorage = spareGearStorage(rules);
   state.roster = rosterStorage.get(state.roster);
   window.addEventListener('storage', event => {
+    if (event.key===spareGearKey)window.dispatchEvent(new Event('moncolle-roster-state'));
     if (event.key !== ownedRosterKey) return;
     state.roster = rosterStorage.get();
     window.dispatchEvent(new Event('moncolle-roster-state'));
@@ -167,6 +169,16 @@ function initializeMoncolleStage(rules) {
       } else {
         derived.innerHTML = derivedHtml(resolved[index]);
       }
+      const c=state.chars[index];
+      const entry=CATALOG_BY_ID[c.catalogId];
+      if ((entry || c.category==='manual') && !layout.overflow.has(index)) {
+        const label=t('キャラ{0}',index+1)+' · '+(entry?catalogLabel(entry):c.manualName||t('手動'));
+        gearUI.strip(row,c,label,gear=>{
+          state.chars[index].gear=gear;
+          updateDerivedRows();
+          save();
+        });
+      } else row.querySelector('.gear-strip')?.remove();
       const note = row.querySelector('[data-image-review]');
       const review = imageReviews[index];
       note.hidden = !review;
@@ -299,7 +311,7 @@ function initializeMoncolleStage(rules) {
     $('traitStatus').textContent = '';
   }
   function partySimulationKey(party, enemyType) {
-    return `${simulation.MODEL.fullAccuracy}|${enemyType}|${party.map(c => [c.power,c.hp,c.type,c.character,c.bossDodge].join(',')).join(';')}`;
+    return `${simulation.MODEL.fullAccuracy}|${enemyType}|${party.map(c => [c.power,c.hp,c.type,c.character,c.bossDodge,c.reduction].join(',')).join(';')}`;
   }
   function yieldToBrowser() {
     return new Promise(resolve => {
@@ -502,6 +514,7 @@ function initializeMoncolleStage(rules) {
       return;
     } else if (el.dataset.k === 'category') {
       imageReviews[index] = undefined;
+      c.gear = [];
       c.category = el.value;
       c.catalogId = '';
       c.mutation = 'normal';
@@ -574,9 +587,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.6.3', ...state }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.7.1', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.6.3-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.7.1-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -587,6 +600,8 @@ function initializeMoncolleStage(rules) {
       const imported = JSON.parse(await file.text());
       const next = validate(imported);
       next.roster = Object.hasOwn(imported, 'roster') ? rosterStorage.set(next.roster) : state.roster;
+      
+      if(Array.isArray(imported.spareGear))spareStorage.set(imported.spareGear);
       state = next;
       imageReviews = [];
       renderInputs();
@@ -600,6 +615,7 @@ function initializeMoncolleStage(rules) {
   window.moncolleCalculator = {
     attackAtLevel, supportsLimitBreak, categoryLabels: CATEGORY_LABELS,
     ownedParty: {
+      spares:spareStorage,
       get: () => state.roster,
       set(items) {
         state.roster = rosterStorage.set(items);
@@ -613,7 +629,7 @@ function initializeMoncolleStage(rules) {
           return { invalidSettings: true };
         }
         return recommendOwnedParty(items, {
-          rules, simulation,
+          rules, simulation, spares:spareStorage.get(),
           size: stagePartySize, slotCost: stageSlotCost, goal, isCurrent,
           sevenMonsters: $('roster-size').value === 'seven',
           settings,

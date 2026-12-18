@@ -26,8 +26,8 @@ test('英語表示の全キャラを元と同じIDで選べる', () => {
 // The seven slots in the photographed formation, in their original order.
 const slots = [
   ['kubinight', 140, 0, 'awakened', '138M'],
-  ['mikon', 94, 2, 'normal', '62.4M'],
-  ['ponja', 100, 0, 'normal', '59.7M'],
+  ['mikon', 94, 2, 'normal', '74.9M'],
+  ['ponja', 100, 0, 'normal', '71.7M'],
   ['lovril', 100, 0, 'awakened', '59.7M'],
   ['lovril', 100, 0, 'awakened', '59.7M'],
   ['jk', 100, 0, 'normal', '49.8M'],
@@ -38,7 +38,7 @@ const chars = slots.map(([catalogId, level, limitBreak, mutation]) => ({
 }));
 const party = rules.resolveParty(chars);
 
-test('実測7枠の攻撃力とペア編成', () => {
+test('12月の上方修正を反映した7枠の攻撃力とペア編成', () => {
   assert.deepEqual(party.map(c => rules.formatStat(c.power, 'bag')), slots.map(row => row[4]));
   const twoMikon = rules.resolveParty([chars[1], chars[1]]);
   assert.ok(twoMikon.every(c => !c.truePair));
@@ -51,14 +51,16 @@ test('図鑑を並べ替えても保存済みIDと通常キャラの基礎値が
 });
 
 test('伝説と幻の攻撃間隔を反映したステージ63の戦闘結果', () => {
-  const result = simulation.estimate(63, party, 3, 120, 4);
+  // Keep the original combat timing fixture independent of the December pair buff.
+  const original = party.map(c=>c.truePair ? {...c,power:c.power/1.2,hp:c.hp/1.2} : c);
+  const result = simulation.estimate(63, original, 3, 120, 4);
   assert.equal(Math.round(result.kills * 360), 88);
   assert.equal(Math.round(result.deaths * 360), 16);
   assert.equal(Math.round(result.jkBoostsPerSecond * 360), 44);
   assert.equal(result.kingProcRate, null);
   assert.equal(result.allyHitRate, 0.5865451997196917);
   assert.equal(result.enemyHitRate, 0.644878706199461);
-  assert.deepEqual(result, simulation.estimate(63, party, 3, 120, 4));
+  assert.deepEqual(result, simulation.estimate(63, original, 3, 120, 4));
 });
 
 const tank = { power: 1, hp: 1e30, type: 'normal', character: 'none' };
@@ -152,11 +154,11 @@ test('特殊キャラと真のペアのステージHP・攻撃力が対応する
   const groups = {
     40:['gomera'], 50:['kabochild','nyarowin','doppa'], 60:['awakenedNyarowin','charlotte'],
     62:['kyonshina','mikon','ponja'], 64:['nyantaClaus'], 68:['winter'], 69:['santaW25'],
-    70:['yamata','lovril'], 71:['jk'], 72:['ayatsuritch'],
-    73:['kubinight'], 76:['kingNidra'], 80:['typeZero'],
+    70:['lovril'], 71:['jk'], 72:['yamata'],
+    73:['ayatsuritch','kubinight'], 76:['kingNidra'], 80:['typeZero'],
   };
   const catalog = structuredClone(data);
-  Object.assign(catalog.characters.find(e => e.no === 72), {hp:123456, attack:789});
+  Object.assign(catalog.characters.find(e => e.no === 73), {hp:123456, attack:789});
   const linked = createCharacters(catalog);
   const slot = (catalogId, mutation='normal', limitBreak=0) => ({
     catalogId, category:linked.CATALOG_BY_ID[catalogId].category, level:94, mutation, limitBreak,
@@ -169,7 +171,7 @@ test('特殊キャラと真のペアのステージHP・攻撃力が対応する
       assert.equal(special.power,reference.power,id);
     }
   }
-  const [reference] = linked.resolveParty([slot('n72','rainbow')]);
+  const [reference] = linked.resolveParty([slot('n73','rainbow')]);
   const [single] = linked.resolveParty([slot('mikon')]);
   const pair = linked.resolveParty([slot('mikon','normal',2),slot('ponja'),slot('mikon')]);
   assert.equal(pair[0].power,reference.power*1.1);

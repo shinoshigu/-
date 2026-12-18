@@ -1,7 +1,7 @@
 (async function(){
   'use strict';
   const $=id=>document.getElementById(id), t=moncolleLocale.t, M=moncolleBossModel;
-  const storage='boss-calculator-v19', en=()=>moncolleLocale.language==='en', tr=(ja,english)=>en()?english:ja;
+  const storage='boss-calculator-v27', en=()=>moncolleLocale.language==='en', tr=(ja,english)=>en()?english:ja;
   const fmt=n=>Math.round(n).toLocaleString(en()?'en-US':'ja-JP');
   const bounded=(x,min,max)=>Math.max(min,Math.min(max,Math.round(Number(x)||min)));
   const positive=x=>Number.isFinite(Number(x))&&Number(x)>0?Number(x):0;
@@ -20,7 +20,7 @@
   function normalize(c){
     const e=rules.CATALOG_BY_ID[c?.catalogId||c?.id], saved=rules.savedCategory(c);
     const category=Object.hasOwn(rules.CATEGORY_LABELS,saved)?saved:'normal';
-    return {category,catalogId:e?.id||'',mutation:Object.hasOwn(rules.MUTATIONS[category]||{},c?.mutation)?c.mutation:'normal',level:bounded(c?.level,1,150),limitBreak:rules.supportsLimitBreak(category)?bounded(c?.limitBreak,0,10):0};
+    return {category,gear:rules.gear.combat(c?.gear),catalogId:e?.id||'',mutation:Object.hasOwn(rules.MUTATIONS[category]||{},c?.mutation)?c.mutation:'normal',level:bounded(c?.level,1,150),limitBreak:rules.supportsLimitBreak(category)?bounded(c?.limitBreak,0,10):0};
   }
   function save(){try{localStorage.setItem(storage,JSON.stringify(state));}catch{}}
   function options(obj,current){return Object.entries(obj).map(([key,name])=>`<option value="${esc(key)}" ${key===current?'selected':''}>${esc(t(name))}</option>`).join('');}
@@ -53,11 +53,17 @@
   function renderCharacter(slot, row, index, hasJK) {
     const el = $('derived'+index);
     const entry = rules.CATALOG_BY_ID[slot.catalogId];
+    const host=el.closest('.char');
+    if (entry) gearUI.strip(host,slot,teamName(activeTeam)+' · '+label(entry),gear=>{
+      teamSlots(activeTeam)[index].gear=gear;
+      update();
+    });
+    else host.querySelector('.gear-strip')?.remove();
     if (!entry || row.unsupported) {
       el.textContent = entry ? tr('ボス基礎値未登録','Boss stats unavailable') : tr('未選択','Not selected');
       return;
     }
-    const bag = rules.attackAtLevel(entry,slot.mutation,slot.level,slot.limitBreak,row.paired);
+    const bag = rules.attackAtLevel(entry,slot.mutation,slot.level,slot.limitBreak,row.paired)*rules.gear.effects(slot.gear).attack;
     const lines = [
       tr('バッグ攻撃力','Bag ATK') + ' ' + rules.formatStat(bag,'bag'),
       tr('ボス攻撃力','Boss ATK') + ' ' + fmt(row.attack),
@@ -66,6 +72,7 @@
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
     else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
+    if (row.paired || ['yamata','ayatsuritch'].includes(entry.id)) lines.push(tr('ボス基礎値は更新前のモデルを使用','Raid base stats use the earlier model'));
     if (row.trueTrio) lines.push(t('3体の真の力：虹No.{0}相当', M.trioEquivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
       const part = document.createElement('div');
@@ -109,6 +116,7 @@ function syncPartyMode() {
   const useRoster=$('party-input-mode').value==='roster';
   closeCatalog();
   $('chars').hidden=useRoster;
+  
   $('boss-roster-box').hidden=!useRoster;
   invalidateRoster?.();
 }
@@ -360,7 +368,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.6.3';
+    let url='../assets/js/boss-battle.js?v=2.7.1';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -374,6 +382,14 @@ function startForecast(job,key) {
 
 function initializeBossRoster() {
   const storage = ownedRosterStorage(rules);
+  const personal=spareGearStorage(rules);
+  const spares={
+    get:()=>activeTeam===0?personal.get():state.allyGear[activeTeam-1],
+    set(rows){
+      if(activeTeam===0)personal.set(rows);
+      else { state.allyGear[activeTeam-1]=rules.gear.inventory(rows);save(); }
+    }
+  };
   let ownRoster = storage.get();
   const get = () => activeTeam===0 ? ownRoster : state.allyRosters[activeTeam-1];
   function set(items) {
@@ -384,6 +400,7 @@ function initializeBossRoster() {
     }
   }
   window.addEventListener('storage', event => {
+    if(event.key===spareGearKey && activeTeam===0)refreshRoster();
     if (event.key !== ownedRosterKey) return;
     ownRoster = storage.get();
     if (activeTeam===0) refreshRoster();
@@ -393,8 +410,10 @@ function initializeBossRoster() {
     const file = event.target.files[0];
     if (!file) return;
     try {
-      const { roster: imported } = JSON.parse(await file.text());
+      const { roster: imported, spareGear } = JSON.parse(await file.text());
       if (!Array.isArray(imported)) throw Error('Invalid roster');
+      
+      if(Array.isArray(spareGear))personal.set(spareGear);
       ownRoster = storage.set(imported);
       if (activeTeam===0) refreshRoster();
       $('roster-import-status').textContent = tr('手持ちを読み込みました。', 'Collection imported.');
@@ -405,7 +424,7 @@ function initializeBossRoster() {
   });
 
   invalidateRoster = initializeMoncolleRoster(rules, {
-    iconBase: '../icon/',
+    iconBase: '../icon/', spares,
     get,
     set,
     recommend(items, goal, isCurrent) {
@@ -423,7 +442,9 @@ function initializeBossRoster() {
         rollTargets: currentJob.rollTargets.map((value,team) => team===teamIndex ? state.rollTargets[team] : value),
       };
       const synergyIds = new Set(['mikon', 'ponja', ...Object.keys(M.trioEquivalents)]);
+      const available=spares.get();
       return recommendBossRoster(items, {
+        equip:available.length?(team,units,score)=>rules.gear.allocate(team,available,units,score):null,
         battle: B, baseJob, difficulty: goal==='auto' ? null : Number(goal), targetRate: state.target/100,
         teamIndex, resolve, synergyIds, isCurrent,
         pause: () => new Promise(resolve => setTimeout(resolve, 0)),
@@ -510,11 +531,11 @@ function update() {
     rules=createMoncolleCharacters(data);state={settingsVersion:4,chars:Array.from({length:3},blank),players:1,other:0,boss:'typeZero',
       bossSettings:Object.fromEntries(Object.entries(M.bosses).map(([id,profile])=>[id,defaultBossSettings(profile)])),
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),
-      allyRosters:[[],[],[]],
+      allyRosters:[[],[],[]],allyGear:[[],[],[]],
       target:defaults.target,rollTargets:Array(4).fill(null),hitRolls:Array(4).fill(null),trials:defaults.trials,seed:defaults.seed,
       flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true}};
     try {
-      const old = JSON.parse(localStorage.getItem(storage)||'null');
+      const old = JSON.parse(localStorage.getItem(storage)??localStorage.getItem('boss-calculator-v19')??'null');
       if (old) {
         if (Object.hasOwn(M.bosses,old.boss)) state.boss=old.boss;
         if (Array.isArray(old.chars) && old.chars.length===3) state.chars=old.chars.map(normalize);
@@ -527,6 +548,7 @@ function update() {
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
+          state.allyGear[i]=rules.gear.inventory(old.allyGear?.[i]);
           state.allyRosters[i]=normalizeOwnedRoster(old.allyRosters?.[i],rules);
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;

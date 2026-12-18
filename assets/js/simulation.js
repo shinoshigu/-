@@ -85,7 +85,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
       const power = Number(c.power) || 0;
       const maxHp = Number(c.hp) || power * 20;
       return {
-        power, hp:maxHp, max:maxHp,
+        power, hp:maxHp, max:maxHp, reduction:c.reduction || 0,
         period: enemyType === 'normal' ? stageAttackPeriod(c) : (ATTACK_PERIODS[c.type] ?? ATTACK_PERIODS.normal),
         alive: power > 0, token: 0, pos: random() * 10,
         target: -1, waitingForSpawn: false, character: c.character, trait: traitFor(c.character),
@@ -244,7 +244,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
             continue;
           }
           enemyHits++;
-          ally.hp -= enemyDamage;
+          ally.hp -= enemyDamage * (1-ally.reduction);
           if (ally.hp <= 0) {
             deaths++;
             ally.alive = false;
