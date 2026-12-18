@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const {types,remaining,plan,best,normalize}=moncolleGear;
-  const {tr,name,mark,choices,desc,fieldPanel}=gearUI;
+  const {tr,name,choices,desc,fieldPanel}=gearUI;
   const $=id=>document.getElementById(id);
   const set=(id,ja,en)=>$(id).textContent=tr(ja,en);
   const key='moncolle-gear-planner-v27';
@@ -47,7 +47,7 @@
     for(const k of Object.keys(types)){
       const b=document.createElement('button');
       b.type='button';b.dataset.kind=k;
-      b.innerHTML=mark(k)+'<span>'+name(k)+'</span>';
+      b.append(gearUI.picture(k),name(k));
       b.setAttribute('aria-pressed',String(item.kind===k));
       b.onclick=()=>{
         if(item.kind===k)return;

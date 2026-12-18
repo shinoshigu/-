@@ -10,6 +10,13 @@ const gearUI = (() => {
     arm:['攻撃力','ATK'],heart:['最大HP','Max HP'],shield:['被ダメージ軽減','Damage reduction'],
     pouch:['中ボスの追加エサ','Extra field boss food'],bell:['中ボスの装備・書の入手率','Field boss loot rate']
   };
+  const iconBase=new URL('../gear/',document.currentScript.src);
+  function picture(k){
+    const img=document.createElement('img');
+    img.src=new URL(k+'.png',iconBase).href;
+    img.className='gear-picture';img.width=img.height=68;img.alt='';
+    return img;
+  }
   const paths={
     arm:'M3 8v8c0 5 18 5 18 0V8M3 8c0-5 18-5 18 0 0 2-4 3-6 3M3 8q0 2 6 3m3-2 4 5-4 5-4-5z',
     heart:'M12 21 4 13C-2 6 7 0 12 7c5-7 14-1 8 6Z',
@@ -132,5 +139,5 @@ const gearUI = (() => {
     }
     renderLoot();
   }
-  return {strip,summary,fieldPanel,choices,mark,value,name,tr,desc};
+  return {picture,strip,summary,fieldPanel,choices,mark,value,name,tr,desc};
 })();

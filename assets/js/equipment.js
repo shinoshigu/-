@@ -123,16 +123,17 @@ const moncolleGear = (() => {
     return winner;
   }
   // Only unattached copies are in the shared pool. Fixed gear stays on the monster.
-  function inventory(rows){
+  function inventory(rows,includeLoot=false){
     const grouped=new Map();
     if(!Array.isArray(rows))return [];
     for(const row of rows){
-      const [g]=combat([row]);
+      const [g]=includeLoot?normalize([row]):combat([row]);
       if(!g || !Number.isInteger(row.qty) || row.qty<1)continue;
       const key=g.kind+'-'+g.ticks;
-      grouped.set(key,{...g,qty:Math.min(999,(grouped.get(key)?.qty||0)+row.qty)});
+      grouped.set(key,{kind:g.kind,ticks:g.ticks,qty:Math.min(999,(grouped.get(key)?.qty||0)+row.qty)});
     }
-    return Array.from(grouped.values()).sort((a,b)=>combatKinds.indexOf(a.kind)-combatKinds.indexOf(b.kind)||b.ticks-a.ticks);
+    const order=includeLoot?Object.keys(types):combatKinds;
+    return Array.from(grouped.values()).sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind)||b.ticks-a.ticks);
   }
   function allocate(items,spares,units,damage){
     if(!spares?.length)return items;

@@ -48,6 +48,7 @@
 #best-result{font-variant-numeric:tabular-nums}
 #budget{font-size:.82rem}
 
+.forge .gear-picture{width:68px;height:68px;border-radius:8px;object-fit:contain}
 .forge .gear-choices button{font-size:.9rem;padding:12px 4px}
 #book-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 #book-grid>div{display:grid;gap:8px;min-width:0;padding:12px;border-radius:9px;background:#eff9f5;color:#17664b;font-size:.87rem}
@@ -74,6 +75,7 @@
 .gear-strip{gap:4px}
 .gear-strip .symbol{width:14px;height:14px}
 .forge .gear-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+.forge .gear-picture{width:60px;height:60px}
 .forge .gear-choices button{font-size:.77rem;padding:7px 2px}
 #book-grid{gap:5px}
 #book-grid>div{padding:8px 5px;font-size:.76rem}

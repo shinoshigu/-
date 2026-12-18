@@ -21,12 +21,12 @@ function spareGearStorage(rules){
     get(){
       try {
         const value=localStorage.getItem(spareGearKey);
-        return value===null?memory:rules.gear.inventory(JSON.parse(value));
+        return value===null?memory:rules.gear.inventory(JSON.parse(value),true);
       }
       catch { return memory; }
     },
     set(rows){
-      memory=rules.gear.inventory(rows);
+      memory=rules.gear.inventory(rows,true);
       try { localStorage.setItem(spareGearKey,JSON.stringify(memory)); } catch {}
     },
   };
@@ -64,7 +64,82 @@ function packOwnedParty(items, size, slotCost) {
   return slots;
 }
 
+// Compare a single target from the first synchronized hit. The end of the
+// interval is exclusive. Do not apply multi-target or raid-only bonuses.
+function fieldDamage(unit, rules, seconds) {
+  const hits=seconds===0?1:Math.ceil(seconds/rules.stageAttackPeriod(unit));
+  const proc=rules.CHARACTERS.kingNidra;
+  const factor=unit.character==='kingNidra'?1+proc.chance*(proc.damage-1):1;
+  return unit.power*hits*factor;
+}
+
+function recommendFieldParty(items,{rules,size,slotCost,sevenMonsters,spares=[],seconds=3}){
+  const windowSeconds=[0,3,6].includes(seconds)?seconds:3;
+  const roster=normalizeOwnedRoster(items,rules).filter(i=>!sevenMonsters || slotCost(i)===1);
+  const pool=rules.gear.inventory(spares,true);
+  const arms=pool.filter(g=>g.kind==='arm').flatMap(g=>Array(Math.min(g.qty,size)).fill(g.ticks)).slice(0,size);
+  const side=i=>i.catalogId==='mikon'?1:i.catalogId==='ponja'?-1:0;
+  const score=u=>fieldDamage(u,rules,windowSeconds);
+  // A state retains the best attack for its slot cost, bracelet subset and
+  // remaining pair obligations. Unpaired copies must all be on the same side.
+  const states=Array.from({length:size+1},()=>new Map());
+  states[0].set('start',{mask:0,balance:0,extra:0,total:0,first:0,choices:[]});
+  const better=(a,b)=>!b || a.total>b.total || (a.total===b.total && a.first>b.first);
+  const sorted=roster.sort((a,b)=>Math.abs(side(a))-Math.abs(side(b)));
+  for(const item of sorted){
+    const cost=slotCost(item), sign=side(item);
+    const [base]=rules.resolveParty([item]);
+    const canWear=!item.gear?.some(g=>g.kind==='arm');
+    const variants=[{paired:false,unit:base}];
+    if(sign){
+      const other=sign===1?'ponja':'mikon';
+      const [unit]=rules.resolveParty([item,{...item,catalogId:other}]);
+      variants.push({paired:true,unit});
+    }
+    for(let used=size-cost;used>=0;used--){
+      for(const prev of states[used].values()){
+        for(const {paired,unit} of variants){
+          if(sign && !paired && prev.extra===-sign)continue;
+          const extra=sign && !paired?sign:prev.extra;
+          const balance=prev.balance+(paired?sign:0);
+          if(Math.abs(balance)>size-used-cost)continue;
+          const raw=score(unit),first=fieldDamage(unit,rules,0);
+          for(let j=-1;j<(canWear?arms.length:0);j++){
+            if(j>=0 && (prev.mask & (1<<j)))continue;
+            if(j>0 && arms[j]===arms[j-1] && !(prev.mask & (1<<(j-1))))continue;
+            const mask=j<0?prev.mask:prev.mask|(1<<j);
+            const factor=j<0?1:1+arms[j]/100;
+            const next={mask,balance,extra,total:prev.total+raw*factor,first:prev.first+first*factor};
+            const key=mask+'|'+balance+'|'+extra;
+            const target=states[used+cost];
+            if(!better(next,target.get(key)))continue;
+            next.choices=[...prev.choices,{item,paired}];
+            target.set(key,next);
+          }
+        }
+      }
+    }
+  }
+  let best;
+  for(let i=sevenMonsters?size:1;i<=size;i++){
+    for(const option of states[i].values()){
+      if(option.balance===0 && better(option,best))best=option;
+    }
+  }
+  if(!best)return sevenMonsters?{message:'7体で編成するには、1枠のキャラが7体必要です。'}:null;
+  // Paired copies come first, matching the normal party resolver. For this
+  // lineup the optimal assignment is largest multiplier to largest damage.
+  const team=best.choices.sort((a,b)=>Number(b.paired)-Number(a.paired)).map(c=>c.item);
+  const chosen=rules.gear.allocate(team,pool,rules.resolveParty(team),score);
+  const units=rules.resolveParty(chosen);
+  const sum=duration=>units.reduce((s,u)=>s+fieldDamage(u,rules,duration),0);
+  const rewards=['pouch','bell'].map(k=>pool.find(g=>g.kind===k)).filter(Boolean);
+  return {items:chosen,field:true,seconds:windowSeconds,first:sum(0),burst:sum(3),six:sum(6),
+    contributions:units.map(score),rewards};
+}
+
 async function recommendOwnedParty(items, options) {
+  if(options.goal==='field')return recommendFieldParty(items,options);
   const { rules, simulation, size, slotCost, goal, sevenMonsters, settings, yieldToBrowser, isCurrent } = options;
   const { estimate, rankStages, gemMultiplier, foodRates, stageCount, MODEL } = simulation;
   const { rebirth, skill, premiumRate } = settings;
@@ -153,5 +228,5 @@ async function recommendOwnedParty(items, options) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty };
+  module.exports = { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty };
 }

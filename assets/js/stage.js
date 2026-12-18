@@ -615,13 +615,17 @@ function initializeMoncolleStage(rules) {
   window.moncolleCalculator = {
     attackAtLevel, supportsLimitBreak, categoryLabels: CATEGORY_LABELS,
     ownedParty: {
-      spares:spareStorage,
+      fieldBoss:true, spares:spareStorage,
       get: () => state.roster,
       set(items) {
         state.roster = rosterStorage.set(items);
         save(false);
       },
       recommend(items, goal, isCurrent) {
+        if(goal==='field')return recommendOwnedParty(items,{
+          goal, rules, size:stagePartySize, slotCost:stageSlotCost, spares:spareStorage.get(),
+          sevenMonsters:$('roster-size').value==='seven', seconds:Number($('burst-window').value),
+        });
         const settings = { rebirth: Number(state.rebirth), skill: Number(state.skill), premiumRate: Number(state.premiumRate) };
         if (!Number.isInteger(settings.rebirth) || settings.rebirth < 0 || settings.rebirth > 627 ||
             !Number.isFinite(settings.skill) || settings.skill < 1 || settings.skill > 4.75 ||
@@ -645,9 +649,10 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size'],
-      summary({ stage, hour, foodHour, items, hasResult }) {
+      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size', 'burst-window'],
+      summary({ stage, hour, foodHour, items, hasResult, field, first, burst, six }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
+        if(field)return t('中ボス単体 · {0}体 · {1}/7枠 · 初撃 {2} · 3秒 {3} · 6秒 {4}',items.length,used,formatStat(first),formatStat(burst),formatStat(six));
         return hasResult
           ? t('ステージ{0} · {1}体 · {2}/7枠 · {3} · 餌 {4}/時', stage, items.length, used, formatHourly(hour), formatCount(foodHour))
           : t('指定した効率を計算できるステージなし · {0}体 · {1}/7枠', items.length, used);
