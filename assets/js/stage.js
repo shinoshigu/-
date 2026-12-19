@@ -16,34 +16,16 @@ function stagePartyLayout(chars) {
   return { reserved, overflow };
 }
 
-function initializeMoncolleStage(rules) {
-  'use strict';
-  const { t } = moncolleLocale;
-  const { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL,
-    CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
-    catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
-  let simulation = createMoncolleSimulation(rules);
-  const {fieldTimes} = createRosterView(rules);
-  const defaultFullAccuracy = simulation.MODEL.fullAccuracy;
-  function syncFullAccuracy() {
-    if (simulation.MODEL.fullAccuracy !== state.fullAccuracy) {
-      // Calibration depends on the hit rule used for the two reference stages.
-      simulation = createMoncolleSimulation(rules, state.fullAccuracy);
-    }
-    state.fullAccuracy = simulation.MODEL.fullAccuracy;
-    $('fullAccuracy').value = state.fullAccuracy;
-    $('hitPreview').textContent = [7, 4, 1].map(n =>
-      t('{0}体で{1}%', n, Math.round(simulation.normalHitChance(n) * 100))).join(' · ');
-  }
-
-  const catalogLabel = entry => rules.catalogLabel(entry, moncolleLocale.language);
-  const matchesName = (entry, query) => [catalogLabel(entry), entry.name, entry.nameEn, entry.id]
-    .some(value => value && value.toLowerCase() === query);
-  const GEM_UNITS = [['QiD',48],['QD',45],['Td',42],['Dd',39],['Ud',36],['Dc',33],['No',30],['Oc',27],['Sp',24],['Sx',21],['Qi',18],['Qa',15],['T',12],['B',9],['M',6],['K',3]];
-  const STORAGE = 'stage-calculator-v27';
+const stageStorageKey = 'stage-calculator-v27';
+function readStageParty() {
   const PREVIOUS_STORAGE = 'stage-calculator-v18.10-20261127';
   const OLD_STORAGES = ['stage-calculator-v18.9-20261127', 'stage-calculator-v18.8-20261127', 'stage-calculator-v18.7-20261127', 'stage-calculator-v18.6-20261126', 'stage-calculator-v18.5-20261126', 'stage-calculator-v18.4-20261126', 'stage-calculator-v18.3-20261126', 'stage-calculator-v18-20261125', 'stage-calculator-v17.8-20261124', 'stage-calculator-v17.7-20261124', 'stage-calculator-v17.6-20261123', 'stage-calculator-v17.5-20261123', 'stage-calculator-v17.4-20261122', 'stage-calculator-v17.3-20261122', 'stage-calculator-v17.2-20261121', 'stage-calculator-v17.1-20261121', 'stage-calculator-v17-20261121', 'stage-calculator-v16-20261121', 'stage-calculator-v15-20261119', 'stage-calculator-v14-20261119', 'stage-calculator-v13-20261119', 'stage-calculator-v12-20261119', 'stage-calculator-v10-20261117'];
+  return localStorage.getItem(stageStorageKey) || localStorage.getItem('stage-calculator-v19') || localStorage.getItem(PREVIOUS_STORAGE) || OLD_STORAGES.map(key => localStorage.getItem(key)).find(Boolean);
+}
 
+function stageInputs(rules) {
+  const {t}=moncolleLocale;
+  const {CHARACTERS,CATEGORY_LABELS,MUTATIONS,CATALOG_BY_ID,UNITS,ATTACK_PERIODS,attackType}=rules;
   const OLD_TRAIT_TO_CHARACTER = {
     none: 'none', gem: 'awakenedNyarowin', coin: 'nyarowin', both: 'kyonshina',
     boss: 'yamata', feed: 'kabochild', premium: 'ayatsuritch', roulette: 'doppa',
@@ -54,13 +36,6 @@ function initializeMoncolleStage(rules) {
     category:'normal', catalogId:'', mutation:'normal', level:'1', limitBreak:'0',
     manualName:'', manualAttack:'0', manualAttackUnit:'M', manualHp:'0', manualHpUnit:'M', manualType:'normal', manualCharacter:'none',
   });
-  const emptyState = () => ({
-    chars: Array.from({ length: stagePartySize }, emptyChar),
-    roster: [], fullAccuracy: defaultFullAccuracy,
-    fieldSettings: {base:'field',percent:100},
-    rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
-  });
-
   function migrateCharacter(c) {
     if (c && Object.hasOwn(CHARACTERS, c.character)) return c.character;
     return OLD_TRAIT_TO_CHARACTER[c?.trait] || 'none';
@@ -92,6 +67,59 @@ function initializeMoncolleStage(rules) {
       manualType:c.type === 'legend' ? 'legend' : 'normal', manualCharacter:character,
     };
   }
+  return {emptyChar,normalizeChar};
+}
+
+function stageFieldSettings(value){
+  return {base:value?.base==='stage'?'stage':'field',
+    percent:value?.percent>=0.0001 && value.percent<=10000 ? Number(value.percent) : 100};
+}
+
+function activeStageSlots(chars,{reserved,overflow}=stagePartyLayout(chars)){
+  return chars.map((character,index)=>reserved.has(index)||overflow.has(index)
+    ? {category:'normal',catalogId:'',level:'1'} : character);
+}
+
+function stageFieldData(state,rules,simulation){
+  const slots=activeStageSlots(state.chars);
+  const settings=stageFieldSettings(state.fieldSettings);
+  const units=resolveFieldParty(slots,rules,settings);
+  const rows=fieldClearTimes(units,rules,simulation);
+  const party=units.map((u,i)=>{
+    if(!(u.power>0))return '';
+    const entry=rules.CATALOG_BY_ID[slots[i].catalogId];
+    const name=moncolleLocale.language==='en' ? entry?.nameEn||slots[i].manualName||'Manual' : u.name;
+    return name+' Lv'+slots[i].level;
+  }).filter(Boolean).join(' / ');
+  return {rows,party,settings};
+}
+
+function initializeMoncolleStage(rules) {
+  'use strict';
+  const { t } = moncolleLocale;
+  const { CATALOG, CATALOG_BY_ID, CHARACTERS, MUTATIONS, UNITS, BOSS_MODEL,
+    CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
+    catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
+  const simulation = createMoncolleSimulation(rules);
+  const {fieldTimes} = createRosterView(rules);
+  const fieldFarmView=createFieldFarm(document.getElementById('field-farm'));
+  function showAccuracy() {
+    $('hitPreview').textContent = [7, 4, 1].map(n =>
+      t('{0}体で{1}%', n, Math.round(simulation.normalHitChance(n) * 100))).join(' · ');
+  }
+
+  const catalogLabel = entry => rules.catalogLabel(entry, moncolleLocale.language);
+  const matchesName = (entry, query) => [catalogLabel(entry), entry.name, entry.nameEn, entry.id]
+    .some(value => value && value.toLowerCase() === query);
+  const GEM_UNITS = [['QiD',48],['QD',45],['Td',42],['Dd',39],['Ud',36],['Dc',33],['No',30],['Oc',27],['Sp',24],['Sx',21],['Qi',18],['Qa',15],['T',12],['B',9],['M',6],['K',3]];
+  const {emptyChar,normalizeChar}=stageInputs(rules);
+  const emptyState = () => ({
+    chars: Array.from({ length: stagePartySize }, emptyChar),
+    roster: [],
+    fieldSettings: {base:'field',percent:100},
+    rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
+  });
+
 
   function validate(obj) {
     if (!obj || !Array.isArray(obj.chars) || obj.chars.length !== stagePartySize) throw Error(t('編成データが不正です'));
@@ -101,9 +129,7 @@ function initializeMoncolleStage(rules) {
     return {
       chars,
       roster: normalizeOwnedRoster(obj.roster, rules),
-      fullAccuracy: Number.isInteger(obj.fullAccuracy) ? obj.fullAccuracy : defaultFullAccuracy,
-      fieldSettings: {base:obj.fieldSettings?.base==='stage'?'stage':'field',
-        percent:obj.fieldSettings?.percent>=0.0001 && obj.fieldSettings.percent<=10000 ? Number(obj.fieldSettings.percent) : 100},
+      fieldSettings: stageFieldSettings(obj.fieldSettings),
       rebirth: String(obj.rebirth ?? 0),
       skill: String(Number.isFinite(savedSkill) ? Math.min(4.75, Math.max(1, savedSkill)) : 4.75),
       target: String(obj.target ?? 0),
@@ -116,7 +142,7 @@ function initializeMoncolleStage(rules) {
   let state = emptyState();
   let imageReviews = [];
   try {
-    const stored = localStorage.getItem(STORAGE) || localStorage.getItem('stage-calculator-v19') || localStorage.getItem(PREVIOUS_STORAGE) || OLD_STORAGES.map(key => localStorage.getItem(key)).find(Boolean);
+    const stored = readStageParty();
     if (stored) state = validate(JSON.parse(stored));
   } catch (_) {}
 
@@ -156,12 +182,8 @@ function initializeMoncolleStage(rules) {
       : t(trait.label);
     return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t(r.character === 'typeZero' ? '（{0}秒に1回・暫定）' : '（{0}秒に1回）', stageAttackPeriod(r)) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
   }
-  function activeStageSlots({reserved, overflow} = stagePartyLayout(state.chars)) {
-    return state.chars.map((character, index) =>
-      reserved.has(index) || overflow.has(index) ? emptyChar() : character);
-  }
   function resolveStageParty(layout) {
-    return resolveParty(activeStageSlots(layout), state.enemyType);
+    return resolveParty(activeStageSlots(state.chars,layout), state.enemyType);
   }
   function updateDerivedRows() {
     const layout = stagePartyLayout(state.chars);
@@ -241,7 +263,7 @@ function initializeMoncolleStage(rules) {
   }
 
   function renderInputs() {
-    syncFullAccuracy();
+    showAccuracy();
     $('field-base').value=state.fieldSettings.base;
     $('field-percent').value=state.fieldSettings.percent;
     renderCharacterRows();
@@ -351,10 +373,10 @@ function initializeMoncolleStage(rules) {
     const r = Number(state.rebirth), skill = Number(state.skill);
     const premiumInput = Number(state.premiumRate);
     const party = resolveStageParty();
-    const times = fieldClearTimes(resolveFieldParty(activeStageSlots(),rules,state.fieldSettings), rules, simulation);
-    const host = $('manual-field-times');
-    host.replaceChildren(...(times.length ? [fieldTimes(times,state.fieldSettings)] : []));
-    host.hidden = !times.length;
+    const data=stageFieldData(state,rules,simulation);
+    const host=$('manual-field-times');
+    host.replaceChildren(...(data.rows.length?[fieldTimes(data.rows,data.settings)]:[]));
+    fieldFarmView.show(data);
     const hasPower = party.some(c => Number(c.power) > 0);
     const premiumValid = Number.isFinite(premiumInput) && premiumInput >= 0 && premiumInput <= 25;
     const skillValid = Number.isFinite(skill) && skill >= 1 && skill <= 4.75;
@@ -459,7 +481,7 @@ function initializeMoncolleStage(rules) {
     computeTimer = setTimeout(() => compute(generation), 220);
   }
   function save(recalculate = true) {
-    try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch (_) {}
+    try { localStorage.setItem(stageStorageKey, JSON.stringify(state)); } catch (_) {}
     if (recalculate) scheduleCompute();
   }
 
@@ -546,15 +568,6 @@ function initializeMoncolleStage(rules) {
     save();
   });
   percent.addEventListener('blur',()=>{percent.value=state.fieldSettings.percent;});
-  $('fullAccuracy').replaceChildren(...Array.from({ length: 14 }, (_, i) => {
-    const rate = 35 + i * 5;
-    return new Option(rate + '%', rate);
-  }));
-  $('fullAccuracy').addEventListener('input', () => {
-    state.fullAccuracy = Number($('fullAccuracy').value);
-    syncFullAccuracy();
-    save();
-  });
   for (const id of ['rebirth','skill','target','targetUnit','premiumRate','enemyType']) {
     const el = $(id);
     const update = () => {
@@ -567,19 +580,14 @@ function initializeMoncolleStage(rules) {
     el.addEventListener('change', update);
   }
   function selectRankingTab(tab) {
-    const gemSelected = tab === 'gem';
-    const feedSelected = tab === 'feed';
-    const combinedSelected = tab === 'combined';
-    $('gemTab').setAttribute('aria-selected', String(gemSelected));
-    $('feedTab').setAttribute('aria-selected', String(feedSelected));
-    $('combinedTab').setAttribute('aria-selected', String(combinedSelected));
-    $('gemPanel').classList.toggle('hidden', !gemSelected);
-    $('feedPanel').classList.toggle('hidden', !feedSelected);
-    $('combinedPanel').classList.toggle('hidden', !combinedSelected);
+    for (const name of ['gem','field','feed','combined']) {
+      $(name+'Tab').setAttribute('aria-selected', String(name===tab));
+      $(name+'Panel').classList.toggle('hidden', name!==tab);
+    }
   }
-  $('gemTab').addEventListener('click', () => selectRankingTab('gem'));
-  $('feedTab').addEventListener('click', () => selectRankingTab('feed'));
-  $('combinedTab').addEventListener('click', () => selectRankingTab('combined'));
+  for (const name of ['gem','field','feed','combined']) {
+    $(name+'Tab').addEventListener('click', () => selectRankingTab(name));
+  }
   $('toggleGem').addEventListener('click', () => {
     showAllGem = !showAllGem;
     $('toggleGem').textContent = showAllGem ? t('上位10ステージのみ表示') : t('全75ステージを表示');
@@ -606,9 +614,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.7.9', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.8.0', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.7.9-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.8.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -637,7 +645,19 @@ function initializeMoncolleStage(rules) {
     attackAtLevel, supportsLimitBreak, categoryLabels: CATEGORY_LABELS,
     ownedParty: {
       fieldBoss:true, spares:spareStorage,
-      fieldSettings:()=>state.fieldSettings,
+      showFieldTimes(times) {
+        const host=$('recommended-field-times');
+        host.hidden=!times?.length;
+        host.replaceChildren();
+        if(host.hidden)return;
+        const panel=fieldTimes(times,state.fieldSettings);
+        panel.querySelector('h3').textContent=gearUI.tr('おすすめ編成の討伐時間（反映前）','Suggested party clear times (preview)');
+        host.append(panel);
+      },
+      openFieldTab(){
+        selectRankingTab('field');
+        $('fieldTab').scrollIntoView({block:'start'});
+      },
       get: () => state.roster,
       set(items) {
         state.roster = rosterStorage.set(items);
@@ -673,7 +693,7 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size','field-base','field-percent'],
+      watch: ['rebirth', 'skill', 'premiumRate', 'roster-size','field-base','field-percent'],
       summary({ stage, hour, foodHour, items, hasResult, field, overall, hitChance }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
         if(field)return t('総合火力 {0} · {1}体 · {2}/7枠 · 命中率 {3}%',formatStat(overall),items.length,used,Number((hitChance*100).toFixed(1)));
@@ -740,6 +760,7 @@ function initializeMoncolleStage(rules) {
     scheduleCompute();
   });
   renderInputs();
+  if(location.hash==='#fieldTab')selectRankingTab('field');
   scheduleCompute();
 }
 

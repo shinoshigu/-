@@ -86,6 +86,9 @@ const moncolleGear = (() => {
     return lo;
   }
   // Book grades are mutually exclusive. Gear is rolled separately.
+  function lootAverages(kills, goal, rate) {
+    return {amount:kills*rate, required:goal/rate};
+  }
   function field(party, kills, goal=1) {
     const buffs=party.map(c=>effects(c.gear));
     const food=Math.max(0,...buffs.map(b=>b.food));
@@ -191,6 +194,6 @@ const moncolleGear = (() => {
     }
     return items.map((item,i)=>sets[i].length?{...item,gear:sets[i]}:item);
   }
-  return {types,remaining,normalize,effects,field,fieldBosses,killsForGoal,atLeast,plan,best,combat,combatKinds,inventoryCopies,inventory,allocate};
+  return {types,remaining,normalize,effects,field,lootAverages,fieldBosses,killsForGoal,atLeast,plan,best,combat,combatKinds,inventoryCopies,inventory,allocate};
 })();
 if (typeof module==='object' && module.exports) module.exports=moncolleGear;

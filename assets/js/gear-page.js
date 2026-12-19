@@ -13,6 +13,8 @@
   let item=normalize([saved.item])[0]||{kind:'arm',ticks:5,left:7};
   const linked=new URLSearchParams(location.search).get('field');
   let lootKind=[linked,saved.lootKind,item.kind].find(k=>Object.hasOwn(types,k));
+  let lootIndex=[0,1,2,3,4].includes(saved.lootIndex)?saved.lootIndex:0;
+  const farm=createFieldFarm($('field-farm'),true);
   if(item.left==null)item.left=remaining(item.kind,item.ticks)[0];
   const stocks={};
   for(const kind of Object.keys(types)){
@@ -26,11 +28,16 @@
   let target=Number.isInteger(saved.target)?saved.target:0;
   const value=ticks=>item.kind==='shield'?fmt(ticks)+'%':gearUI.value(item.kind,ticks);
   const save=()=>{
-    try {localStorage.setItem(key,JSON.stringify({item,counts,target,stocks,automatic,aim:$('aim').checked,unlimited:$('unlimited').checked,pouch:$('pouch').value,bell:$('bell').value,kills:$('loot-kills').value,lootGoal:$('loot-goal').value,lootKind}));}catch{}
+    try {localStorage.setItem(key,JSON.stringify({item,counts,target,stocks,automatic,aim:$('aim').checked,unlimited:$('unlimited').checked,pouch:$('pouch').value,bell:$('bell').value,kills:$('loot-kills').value,lootGoal:$('loot-goal').value,lootKind,lootIndex}));}catch{}
   };
   function loot(){
     const gear=['pouch','bell'].filter(k=>$(k).value).map(kind=>({kind,ticks:+$(kind).value}));
-    fieldPanel($('loot'),[{gear}],saved,save,lootKind);
+    $('loot-item').value=lootKind+'-'+lootIndex;
+    $('loot-boss').value=lootKind;
+    fieldPanel($('loot'),[{gear}],saved,save,lootKind,lootIndex);
+    const {rates,bookRate}=moncolleGear.field([{gear}],1);
+    farm.setReward({kind:lootKind,label:gearUI.lootLabels(lootKind)[lootIndex],
+      rate:[...rates,bookRate][lootIndex],unit:tr(lootIndex?'冊':'個','')});
     $('loot').querySelector('details').open=true;
   }
   function render(){
@@ -50,6 +57,18 @@
     select.replaceChildren(...moncolleGear.fieldBosses.map(b=>new Option(tr(b.name,b.en)+' · '+name(b.kind),b.kind)));
     select.value=lootKind;
     select.onchange=()=>{lootKind=select.value;loot();save();};
+    set('loot-item-label','目的アイテム','Target item');
+    const items=$('loot-item');
+    items.replaceChildren(...moncolleGear.fieldBosses.map(b=>{
+      const group=document.createElement('optgroup');
+      group.label=tr(b.name,b.en);
+      group.append(...gearUI.lootLabels(b.kind).map((label,i)=>new Option(label,b.kind+'-'+i)));
+      return group;
+    }));
+    items.onchange=()=>{
+      const [kind,index]=items.value.split('-');
+      lootKind=kind;lootIndex=Number(index);loot();save();
+    };
     $('kinds').replaceChildren();
     for(const k of Object.keys(types)){
       const b=document.createElement('button');

@@ -51,7 +51,6 @@ h2 { font-size: 1.08rem; margin: 0 0 15px; }
 .hit-settings { margin-top: 14px; }
 .hit-settings summary { color: #175aa6; font-size: .92rem; font-weight: 650; cursor: pointer; }
 .hit-settings .field { margin-top: 12px; }
-.hit-settings select { width: 6rem; margin-right: 10px; }
 .hit-settings output { display: inline-block; margin-top: 6px; font-size: .9rem; }
 .field label { display: block; font-size: .88rem; font-weight: 650; margin-bottom: 5px; }
 input, select {
@@ -156,7 +155,7 @@ button {
 }
 button.primary { background: #175aa6; color: #fff; border-color: #175aa6; }
 button:disabled { opacity: .55; cursor: wait; }
-.tabs { display: flex; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #dce4ed; }
+.tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; border-bottom: 1px solid #dce4ed; }
 .tab { border: 0; border-bottom: 3px solid transparent; border-radius: 7px 7px 0 0; color: #53667b; }
 .tab[aria-selected="true"] { color: #1557a2; border-bottom-color: #1557a2; background: #eef5ff; font-weight: 700; }
 .hidden { display: none; }
@@ -205,11 +204,8 @@ button:disabled { opacity: .55; cursor: wait; }
 .food-fraction input { min-width: 0; flex: 1; }
 .food-fraction span { color: #53667b; font-weight: 700; }
 .food-fraction output { flex: 1; min-width: 0; padding: 10px 9px; border: 1px solid #dce4ed; border-radius: 7px; background: #f3f6fa; text-align: right; font-variant-numeric: tabular-nums; }
-.food-view-field { max-width: 240px; }
-.food-steps { max-height: 360px; margin-top: 12px; }
 .food-recovery-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
 .food-recovery-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.food-recovery-breakdown { margin-top: 12px; }
 @media (max-width: 430px) {
   .food-recovery-grid { grid-template-columns: 1fr; }
   .food-recovery-stats { grid-template-columns: 1fr; }

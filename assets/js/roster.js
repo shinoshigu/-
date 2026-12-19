@@ -1,5 +1,5 @@
 function createRosterView(rules,store={}){
-  const rosterVersion='2.7.9';
+  const rosterVersion='2.8.0';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -58,7 +58,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   const catalog = $('roster-catalog-grid');
   const category = $('roster-category');
   const search = $('roster-search');
-  const {element,icon,plainName,rosterVersion,fieldTimes}=createRosterView(rules,store);
+  const {element,icon,plainName,rosterVersion}=createRosterView(rules,store);
   const goal = $('roster-goal');
   const button = $('roster-recommend');
   const status = $('roster-status');
@@ -76,6 +76,17 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     invalidate();
     goal.focus({preventScroll:true});
   });
+  const cancel=element('button');
+  cancel.type='button';
+  cancel.hidden=true;
+  cancel.addEventListener('click',invalidate);
+  if (!store.fieldBoss) button.after(cancel);
+  function progress(done,total) {
+    const count=done.toLocaleString()+' / '+total.toLocaleString();
+    status.textContent=done<total
+      ? gearUI.tr('編成と装備を比較中　','Comparing loadouts · ')+count
+      : gearUI.tr('上位の候補を再試行中…　','Retesting finalists · ')+count;
+  }
   let generation = 0;
   let recommendation;
   let running = false;
@@ -96,8 +107,11 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       ? t('必ず入れる · {0}体（{1}/7枠）', required.length, used)
       : t('必ず入れる · {0}/3体', required.length);
     clearFixed.textContent = t('指定をすべて解除');
+    cancel.hidden = !running;
+    cancel.textContent = gearUI.tr('計算を中止','Cancel');
     button.disabled = running || !items.length || !!problem;
     result.hidden = !recommendation;
+    if(!recommendation)store.showFieldTimes?.();
     status.classList.toggle('roster-warning', !!(problem || message));
     status.textContent = t(problem || (running ? '手持ちから編成を比較中…' : message));
   }
@@ -329,7 +343,9 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       picture.onclick=plus.onclick=()=>adjust(1);
       renderCopies();
     }
-    const info=element('p','gear-hint',tr('腕輪は火力、お守りと盾は耐久を補うように空き枠に配ります。','Bracelets go to strong attackers. Charms and shields help less durable monsters.'));
+    const info=element('p','gear-hint',store.fieldBoss
+      ? tr('腕輪は火力、お守りと盾は耐久を補うように空き枠に配ります。','Bracelets go to strong attackers. Charms and shields help less durable monsters.')
+      : tr('同じキャラに腕輪・お守り・盾を集中させる場合も含め、種類ごとに装備できる数だけ使います。','All usable pieces of each type are assigned. One monster can wear all three types.'));
     if(store.fieldBoss)info.append(tr('ポーチと鈴は中ボス報酬用です。',' Pouches and bells affect field boss loot only.'));
     pool.replaceChildren(title,hint,cards,list,info);
   }
@@ -366,8 +382,14 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const { items } = recommendation;
     $('roster-summary').textContent = store.summary(recommendation);
     result.querySelector('.reward-gear')?.remove();
-    result.querySelector('.field-times')?.remove();
-    if (recommendation.clearTimes?.length) $('roster-result-cards').after(fieldTimes(recommendation.clearTimes,store.fieldSettings()));
+    result.querySelector('.open-field')?.remove();
+    store.showFieldTimes?.(recommendation.clearTimes);
+    if(recommendation.clearTimes?.length && store.openFieldTab){
+      const open=element('button','open-field',gearUI.tr('中ボスタブで討伐時間を見る','Show field boss clear times'));
+      open.type='button';
+      open.onclick=store.openFieldTab;
+      $('roster-result-cards').after(open);
+    }
     if(recommendation.rewards?.length){
       const note=element('div','reward-gear',gearUI.tr('報酬用の候補（火力計算の対象外）','Loot options (excluded from damage)'));
       for(const g of recommendation.rewards){
@@ -457,7 +479,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     running = true;
     updateStatus();
     try {
-      const found = await store.recommend(store.get(), goal.value, () => generation === current);
+      const found = await store.recommend(store.get(), goal.value, () => generation === current, progress);
       if (current !== generation) return;
       if (found?.invalidSettings) {
         message = '倍率・目標の入力範囲を確認してください。';
@@ -481,7 +503,10 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   });
   $('roster-apply').addEventListener('click', () => {
     const chosen = recommendation;
-    if (chosen && matchesSelections(chosen.items) && store.apply(chosen.items)) onApplied(chosen);
+    if (chosen && matchesSelections(chosen.items) && store.apply(chosen.items)){
+      if(store.fieldBoss)invalidate();
+      onApplied(chosen);
+    }
   });
   for (const id of store.watch || []) $(id).addEventListener('input', invalidate);
   search.addEventListener('input', renderCatalog);

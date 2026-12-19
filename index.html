@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.7.9</title>
-  <script defer src="./assets/js/locale.js?v=2.7.9"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.9">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.9">
-  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.9">
-  <script defer src="./assets/js/equipment.js?v=2.7.9"></script>
-  <script defer src="./assets/js/equipment-ui.js?v=2.7.9"></script>
+  <title>ステージ戦計算機 v2.8.0</title>
+  <script defer src="./assets/js/locale.js?v=2.8.0"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.8.0">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.8.0">
+  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.8.0">
+  <script defer src="./assets/js/equipment.js?v=2.8.0"></script>
+  <script defer src="./assets/js/equipment-ui.js?v=2.8.0"></script>
 </head>
 <body>
 <main class="wrap">
@@ -22,7 +22,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.7.9</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.8.0</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -37,20 +37,6 @@
         <option value="image">画像認識</option>
       </select>
     </div>
-    <details class="field-settings">
-      <summary>中ボスの計算設定（暫定）</summary>
-      <div class="grid">
-        <div class="field">
-          <label for="field-base">味方の攻撃力</label>
-          <select id="field-base"><option value="field">レイド戦の値（推定）</option><option value="stage">通常戦の値</option></select>
-        </div>
-        <div class="field">
-          <label for="field-percent">中ボスへの与ダメージ（%）</label>
-          <input type="number" id="field-percent" min="0.0001" max="10000" step="any" value="100" inputmode="decimal">
-        </div>
-      </div>
-      <p class="muted">中ボス戦では敵味方とも命中率100%で、味方の攻撃間隔はキャラごとに異なります。味方HPはレイド戦の値を仮定。能力値の直接入力は入力値を使います。通常戦の結果には影響しません。</p>
-    </details>
     <div class="image-import-box" id="party-image-box" hidden>
       <h3>編成画像から入力</h3>
       <div class="image-import-controls">
@@ -91,7 +77,6 @@
       <p class="gear-hint">腕輪は攻撃力、お守りは最大HP、盾はダメージ軽減。装備中の％を選んでください。</p>
       <div class="chars" id="chars"></div>
       <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
-      <div id="manual-field-times" aria-live="polite" hidden></div>
     </div>
     <section id="party-roster-box" hidden>
       <h2 id="owned-heading">手持ちから編成</h2>
@@ -171,11 +156,9 @@
     <details class="hit-settings">
       <summary>通常戦の命中率（推定）</summary>
       <div class="field">
-        <label for="fullAccuracy">7対7の命中率（味方・敵共通）</label>
-        <select id="fullAccuracy" aria-describedby="hitPreview hitHelp"></select>
-        <output id="hitPreview" for="fullAccuracy"></output>
+        <output id="hitPreview"></output>
       </div>
-      <p class="muted" id="hitHelp">攻撃する側の生存数が少ないほど射線が通りやすくなり、1体なら必ず当たります。味方と敵で別々に計算し、ツクヨミは1体と数えます。7体のときの初期値は暫定で60%です。</p>
+      <p class="muted" id="hitHelp">攻撃する側の生存数が少ないほど射線が通りやすくなり、1体なら必ず当たります。味方と敵で別々に計算し、ツクヨミは1体と数えます。7体のときは60%で固定です。</p>
     </details>
     <p class="muted">餌はステージ46以上で、敵撃破時に基本5%でドロップ判定（カボチャイルドで+3ポイント）し、落ちた餌だけ高級化を別判定します（初期25%、アヤツリッチで+5ポイント）。入力内容はブラウザ内に自動保存します。</p>
   </section>
@@ -207,6 +190,7 @@
     <h2>ステージ別効率ランキング</h2>
     <div class="tabs" role="tablist" aria-label="効率ランキングの種類">
       <button class="tab" id="gemTab" role="tab" aria-selected="true" aria-controls="gemPanel">ジェム効率</button>
+      <button class="tab" id="fieldTab" role="tab" aria-selected="false" aria-controls="fieldPanel">中ボス</button>
       <button class="tab" id="feedTab" role="tab" aria-selected="false" aria-controls="feedPanel">餌効率</button>
       <button class="tab" id="combinedTab" role="tab" aria-selected="false" aria-controls="combinedPanel">総合ランキング</button>
     </div>
@@ -221,6 +205,25 @@
           <tbody id="gemRanking"></tbody>
         </table>
       </div>
+    </div>
+    <div id="fieldPanel" class="hidden" role="tabpanel" aria-labelledby="fieldTab">
+      <details class="field-settings">
+        <summary>中ボスの計算設定（暫定）</summary>
+        <div class="grid">
+          <div class="field">
+            <label for="field-base">味方の攻撃力</label>
+            <select id="field-base"><option value="field">レイド戦の値（推定）</option><option value="stage">通常戦の値</option></select>
+          </div>
+          <div class="field">
+            <label for="field-percent">中ボスへの与ダメージ（%）</label>
+            <input type="number" id="field-percent" min="0.0001" max="10000" step="any" value="100" inputmode="decimal">
+          </div>
+        </div>
+        <p class="muted">中ボス戦では敵味方とも命中率100%で、味方の攻撃間隔はキャラごとに異なります。味方HPはレイド戦の値を仮定。能力値の直接入力は入力値を使います。通常戦の結果には影響しません。</p>
+      </details>
+      <div id="recommended-field-times" hidden></div>
+      <div id="manual-field-times" aria-live="polite"></div>
+      <div id="field-farm"></div>
     </div>
     <div id="feedPanel" class="hidden" role="tabpanel" aria-labelledby="feedTab">
       <p class="ranking-summary" id="feedSummary">—</p>
@@ -270,20 +273,22 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.7.9" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.7.9"></script>
-<script src="./assets/js/characters.js?v=2.7.9" defer></script>
-<script src="./assets/js/simulation.js?v=2.7.9" defer></script>
-<script src="./assets/js/roster-model.js?v=2.7.9" defer></script>
-<script src="./assets/js/stage.js?v=2.7.9" defer></script>
-<script src="./assets/js/roster.js?v=2.7.9" defer></script>
-<script src="./assets/js/level-label.js?v=2.7.9" defer></script>
-<script src="./assets/js/card-row.js?v=2.7.9" defer></script>
-<script src="./assets/js/small-labels.js?v=2.7.9" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.7.9" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.7.9" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.7.9" defer></script>
-<script src="./assets/js/image-import.js?v=2.7.9" defer></script>
-<script src="./assets/js/startup.js?v=2.7.9" defer></script>
+<script src="./assets/js/boss-model.js?v=2.8.0" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.8.0"></script>
+<script src="./assets/js/characters.js?v=2.8.0" defer></script>
+<script src="./assets/js/simulation.js?v=2.8.0" defer></script>
+<script src="./assets/js/roster-model.js?v=2.8.0" defer></script>
+<script src="./assets/js/field-farm.js?v=2.8.0" defer></script>
+<script src="./assets/js/field-farm-ui.js?v=2.8.0" defer></script>
+<script src="./assets/js/stage.js?v=2.8.0" defer></script>
+<script src="./assets/js/roster.js?v=2.8.0" defer></script>
+<script src="./assets/js/level-label.js?v=2.8.0" defer></script>
+<script src="./assets/js/card-row.js?v=2.8.0" defer></script>
+<script src="./assets/js/small-labels.js?v=2.8.0" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.8.0" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.8.0" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.8.0" defer></script>
+<script src="./assets/js/image-import.js?v=2.8.0" defer></script>
+<script src="./assets/js/startup.js?v=2.8.0" defer></script>
 </body>
 </html>

@@ -3,9 +3,9 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>経験値計算機 v2.7.9</title>
-  <script defer src="../assets/js/locale.js?v=2.7.9"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=2.7.9">
+  <title>経験値計算機 v2.8.0</title>
+  <script defer src="../assets/js/locale.js?v=2.8.0"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=2.8.0">
 </head>
 <body>
 <main class="wrap">
@@ -17,7 +17,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>経験値計算機 <span class="version">v2.7.9</span></h1>
+    <h1>経験値計算機 <span class="version">v2.8.0</span></h1>
     <p class="muted">高級飴1個で1,000 EXP。現在のEXPを差し引いて計算します。</p>
   </section>
   <section class="panel">
@@ -29,26 +29,14 @@
     </div>
     <p class="muted">次Lvまでの必要EXPはレベルごとに固定です。左側の現在EXPを入力してください。</p>
     <p id="food-error" class="warn" role="status" aria-live="polite"></p>
-    <div class="field food-view-field"><label for="food-view">表示方法</label><select id="food-view"><option value="simple">シンプル計算</option><option value="detailed">詳細計算</option></select></div>
   </section>
   <section class="panel" id="simple-result">
-    <h2>シンプル計算</h2>
+    <h2>目標レベルまでの必要量</h2>
     <div class="stats">
       <div class="stat"><div class="small">必要経験値</div><div class="value" id="required-exp">—</div></div>
       <div class="stat"><div class="small">必要な高級飴</div><div class="value" id="candy-count">—</div></div>
       <div class="stat"><div class="small">余る経験値</div><div class="value" id="extra-exp">—</div></div>
     </div>
-  </section>
-  <section class="panel" id="detailed-result" hidden>
-    <h2>詳細計算</h2>
-    <div class="stats">
-      <div class="stat"><div class="small">必要経験値</div><div class="value" id="detail-required">—</div></div>
-      <div class="stat"><div class="small">必要な高級飴</div><div class="value" id="detail-candies">—</div></div>
-      <div class="stat"><div class="small">余る経験値</div><div class="value" id="detail-extra">—</div></div>
-    </div>
-    <h3>各レベルまでの必要量</h3>
-    <p class="muted">飴の累計は現在のEXPから数えます。レベルが上がるごとに必要な飴の目安を確認できます。</p>
-    <div class="table-scroll food-steps"><table><thead><tr><th>到達Lv</th><th>区間EXP</th><th>累計EXP</th><th>飴の累計</th></tr></thead><tbody id="level-steps"></tbody></table></div>
   </section>
   <section class="panel">
     <h2>エサ回収</h2>
@@ -61,17 +49,10 @@
       <div class="stat"><div class="small">受け取る高級飴</div><div class="value" id="recovery-candies">—</div></div>
       <div class="stat"><div class="small">受け取る高級魚</div><div class="value" id="recovery-fish">—</div></div>
     </div>
-    <div id="recovery-details" hidden>
-      <div class="stats food-recovery-breakdown">
-        <div class="stat"><div class="small">累計経験値</div><div class="value smaller" id="recovery-total">—</div></div>
-        <div class="stat"><div class="small">返還EXP（50%）</div><div class="value smaller" id="recovery-returned">—</div></div>
-        <div class="stat"><div class="small">切り捨てEXP</div><div class="value smaller" id="recovery-discarded">—</div></div>
-      </div>
-    </div>
     <p class="muted">Lv150はゲーム画面の累計3,583,000 EXPに合わせています。他のLvはレベル式による推定値です。100 EXP未満は切り捨てます。</p>
   </section>
 </main>
-<script defer src="../assets/js/food-model.js?v=2.7.9"></script>
-<script defer src="../assets/js/food.js?v=2.7.9"></script>
+<script defer src="../assets/js/food-model.js?v=2.8.0"></script>
+<script defer src="../assets/js/food.js?v=2.8.0"></script>
 </body>
 </html>

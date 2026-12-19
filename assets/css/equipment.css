@@ -18,7 +18,7 @@
 .loot-extra{margin:10px 0;font-size:.84rem;color:#22675d;font-weight:650}
 .loot-grid{grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr))}
 .loot-grid small{display:block;margin-top:6px;font-size:.74rem;color:#175e53}
-.loot-grid div:last-child{background:#e5f6f1;border-color:#b7ded5}
+.loot-grid div.selected{background:#e5f6f1;border-color:#b7ded5}
 .loot-boss-picker{display:grid;gap:6px;font-size:.86rem;font-weight:650}
 .field-identity{display:flex;align-items:center;gap:10px;font-weight:650;margin-top:12px;overflow-wrap:anywhere}
 .field-identity img{width:44px;height:44px;border-radius:7px}
@@ -95,3 +95,34 @@
 #book-grid label{font-size:.74rem}
 }
 @media(max-width:360px){.gear-strip .symbol{display:none}}
+
+.loot-boss-picker + .loot-boss-picker{margin-top:12px}
+.loot-averages,.farm-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px;margin:14px 0}
+.loot-averages div,.farm-total{padding:12px 14px;border-radius:10px;background:#e4f6f1;color:#115c52;font-size:.9rem;font-weight:600}
+.loot-averages strong{display:block;font-size:1.45rem;margin-top:4px}
+.loot-grid div.selected{border:2px solid #14816d}
+#field-farm h2{margin-top:18px}
+#field-farm h3{font-size:1rem;margin:18px 0 8px}
+.farm-controls label,.farm-import{display:grid;gap:5px;min-width:0;font-size:.85rem;font-weight:600}
+.farm-import{margin:12px 0}
+.farm-import input{max-width:100%}
+.farm-check,.farm-row{display:flex;align-items:center;gap:10px;cursor:pointer}
+.farm-check{color:#12584d;font-weight:650}
+.farm-targets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:18px 0 10px}
+#field-farm .farm-targets h3{margin:0 auto 0 0}
+.farm-targets button{font-size:.85rem;padding:7px 10px}
+.farm-row input,.farm-check input{width:19px;height:19px;flex-shrink:0;margin:0;accent-color:#117864}
+.farm-row{display:grid;grid-template-columns:auto 1.3fr 1fr auto;gap:8px;padding:12px;border-bottom:1px solid #dae5ef;font-size:.9rem}
+.farm-row span{color:#526884;font-size:.85rem}
+.farm-row strong{min-width:6em;text-align:right;color:#134d88}
+.farm-row:has(:checked){background:#f4f8fd}
+.farm-row:has(:focus-visible){outline:2px solid #14569d}
+.farm-total{margin:12px 0;font-size:1rem}
+.farm-total div{margin-top:4px}
+#recommended-field-times:not([hidden]) + #manual-field-times{border-top:1px solid #c9d7e7}
+.open-field{margin:8px 0}
+@media(max-width:560px){
+ .farm-row{grid-template-columns:auto 1fr auto;gap:2px 9px;padding:10px 7px}
+ .farm-row span{grid-row:2;grid-column:2/4}
+ .farm-row strong{min-width:0}
+}

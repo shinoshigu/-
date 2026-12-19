@@ -71,7 +71,11 @@
       tr('開幕回避率','Initial evasion') + ' ' + chance(state.flags.evasion ? row.evade+(hasJK?rules.CHARACTERS.jk.teamDodge:0) : 0),
     ];
     if (row.paired) lines.push(tr('真の力','True power'));
-    else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
+    else if (entry.character === 'lovril') {
+      const {interval,bossHeal}=rules.CHARACTERS.lovril;
+      lines.push(tr(`ラブリル（ボス戦では${interval}秒ごとに自チームの生存者を最大HPの${chance(bossHeal)}回復）`,
+        `Labril (heals surviving party members for ${chance(bossHeal)} of max HP every ${interval}s in raids)`));
+    } else if (entry.character !== 'none') lines.push(t(rules.CHARACTERS[entry.character].label));
     if (row.paired || ['yamata','ayatsuritch'].includes(entry.id)) lines.push(tr('ボス基礎値は更新前のモデルを使用','Raid base stats use the earlier model'));
     if (row.trueTrio) lines.push(t('3体の真の力：虹No.{0}相当', M.trioEquivalents[entry.id]));
     el.replaceChildren(...lines.map(line => {
@@ -368,7 +372,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.7.9';
+    let url='../assets/js/boss-battle.js?v=2.8.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -426,7 +430,7 @@ function initializeBossRoster() {
     iconBase: '../icon/', spares,
     get,
     set,
-    recommend(items, goal, isCurrent) {
+    recommend(items, goal, isCurrent, progress) {
       const teamIndex = activeTeam;
       const traitsEnabled = state.flags.traits;
       const resolve = slots => M.raidParty(slots, rules, teamIndex, traitsEnabled);
@@ -441,18 +445,20 @@ function initializeBossRoster() {
         rollTargets: currentJob.rollTargets.map((value,team) => team===teamIndex ? state.rollTargets[team] : value),
       };
       const synergyIds = new Set(['mikon', 'ponja', ...Object.keys(M.trioEquivalents)]);
-      const available=spares.get();
       return recommendBossRoster(items, {
-        equip:available.length?(team,units,score)=>rules.gear.allocate(team,available,units,score):null,
+        inventory:rules.gear.inventory(spares.get()), progress,
         battle: B, baseJob, difficulty: goal==='auto' ? null : Number(goal), targetRate: state.target/100,
         teamIndex, resolve, synergyIds, isCurrent,
         pause: () => new Promise(resolve => setTimeout(resolve, 0)),
       });
     },
-    summary({ items, difficulty, rate, median, damage, targetRate, highestRate, intactWinRate, hpP10 }) {
+    summary({ items, difficulty, rate, median, damage, targetRate, highestRate, intactWinRate, hpP10, lowRate, lowWins, lowTrials, nextRate, combinations }) {
       const difficultyName = title(bossProfile().difficulties[difficulty]);
-      const basic = difficultyName + ' · ' + tr(items.length + '体 · 推定勝率 ' + chance(rate),
-        items.length + ' monsters · Est. win rate ' + chance(rate));
+      const basic = difficultyName + ' · ' + tr(items.length + '体 · 編成と装備 ' + combinations.toLocaleString() + '通り',
+        items.length + ' monsters · ' + combinations.toLocaleString() + ' lineups and loadouts');
+      const low = tr('全員固定の推定勝率　', 'Estimated wins at fixed rolls · ') +
+        '×1.0 ' + chance(lowRate) + ' (' + lowWins.toLocaleString() + '/' + lowTrials.toLocaleString() + ') · ×1.4 ' + chance(nextRate);
+      const configured = tr('設定した出目での推定勝率 ', 'Estimated wins with selected dice ') + chance(rate);
       const battleResult = median === null
         ? tr('平均与ダメージ ' + fmt(damage), 'Mean damage ' + fmt(damage))
         : tr('討伐時間の中央値 ' + duration(median), 'Median clear time ' + duration(median));
@@ -464,7 +470,7 @@ function initializeBossRoster() {
         ' · All survive and win ' + chance(intactWinRate) + ' · Remaining HP on wins (10th percentile) ' + chance(hpP10));
       const highest = highestRate == null ? '' : tr(' · 最高の推定勝率 ' + chance(highestRate),
         ' · Est. win rate on Highest ' + chance(highestRate));
-      return basic + belowTarget + stability + ' · ' + battleResult + highest;
+      return [basic, low, configured + belowTarget + stability + ' · ' + battleResult + highest].join('\n');
     },
     apply(items) {
       const slots = teamSlots(activeTeam);
@@ -613,7 +619,7 @@ function update() {
       const input=$(k); input.value=(bossDamageFields.includes(k) ? bossSettings() : state)[k];
       input.addEventListener('change',()=>{
         const settings=bossDamageFields.includes(k) ? bossSettings() : state;
-        const value=input.valueAsNumber, previous=settings[k];
+        const value=k==='trials'?Number(input.value):input.valueAsNumber, previous=settings[k];
         if (k==='stepDown' && input.value==='' && !input.validity.badInput) settings.stepDown=defaults.stepDown;
         else if (input.checkValidity() && Number.isFinite(value) && (k!=='stepDown'||value>0)) settings[k]=value;
         input.value=settings[k];

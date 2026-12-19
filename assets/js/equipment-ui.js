@@ -13,7 +13,7 @@ const gearUI = (() => {
   const iconBase=new URL('../gear/',document.currentScript.src);
   function picture(k){
     const img=document.createElement('img');
-    img.src=new URL(k+'.png?v=2.7.9',iconBase).href;
+    img.src=new URL(k+'.png?v=2.8.0',iconBase).href;
     img.className='gear-picture';img.width=img.height=68;img.alt='';
     return img;
   }
@@ -78,7 +78,11 @@ const gearUI = (() => {
       save(selects.filter(el=>el.value).map(el=>({kind:el.dataset.gear,ticks:+el.value})));
     };
   }
-  function fieldPanel(host,party,saved,save,kind) {
+  function lootLabels(kind){
+    const book=tr(types[kind].book,name(kind)+' book');
+    return [name(kind),...[100,60,20].map(x=>book+' '+x+'%'),book+tr('（全種類）',' (any)')];
+  }
+  function fieldPanel(host,party,saved,save,kind,index) {
     let panel=host.querySelector('.field-loot');
     if(!panel){
       panel=document.createElement('details');
@@ -86,7 +90,7 @@ const gearUI = (() => {
       host.append(panel);
     }
     const boss=moncolleGear.fieldBosses.find(b=>b.kind===kind);
-    const key=JSON.stringify([en(),kind,party.map(c=>c.gear)]);
+    const key=JSON.stringify([en(),kind,index,party.map(c=>c.gear)]);
     if(panel.dataset.key===key)return;
     panel.dataset.key=key;
     const previousKills=panel.querySelector('#loot-kills')?.value??saved.kills;
@@ -98,17 +102,19 @@ const gearUI = (() => {
         <label>${tr('目標個数','Target quantity')}<input id="loot-goal" type="number" inputmode="numeric" min="1" max="9999" step="1" required></label>
       </div>
       <div class="loot-results" aria-live="polite">
+        <b class="loot-selected"></b>
+        <div class="loot-averages"></div>
         <h3></h3>
         <div class="loot-grid"></div>
         <p class="loot-extra"></p>
       </div>
-      <p class="gear-hint">${tr('ステージ2～25に5分ごとに最大3体が出現し、5分で撤退します。討伐時に同じステージにいれば、攻撃していなくても報酬を受け取れます。','Up to three bosses appear every five minutes on stages 2–25 and leave after five minutes. Everyone on the stage when a boss falls gets rewards.')}</p>
+      <p class="gear-hint">${tr('ステージ2～25に5分ごとに3体が出現し、5分で撤退します。討伐時に同じステージにいれば、攻撃していなくても報酬を受け取れます。','Three bosses appear every five minutes on stages 2–25 and leave after five minutes. Everyone on the stage when a boss falls gets rewards.')}</p>
       <p class="gear-hint">${tr('選択した中ボスの討伐数を入力してください。エサは毎回確定。書は3種類から最大1冊で、装備品は別抽選です。討伐ごとの抽選は独立と仮定します。','Count kills of the selected boss. Food is guaranteed. Up to one book drops per kill, separately from equipment. Kills are assumed independent.')}</p>
       <p class="gear-hint">${tr('編成で最も強いポーチと鈴を選んでください。鈴の倍率を入手率に掛け、追加エサは端数処理前の合計を表示します。','Select the strongest pouch and bell in your party. Bell multipliers scale drop rates. Extra food is shown before rounding.')}</p>`;
     const kills=panel.querySelector('#loot-kills'), goal=panel.querySelector('#loot-goal');
     const portrait=document.createElement('img'), details=document.createElement('span');
     portrait.alt='';
-    portrait.src='../icon/'+boss.id+'.png?v=2.7.9';
+    portrait.src='../icon/'+boss.id+'.png?v=2.8.0';
     details.append(tr(boss.name,boss.en)+' · HP '+boss.hp.toLocaleString('en-US'),
       tr(' · 推定攻撃力 約',' · Est. ATK ~')+boss.hit.toLocaleString('en-US'),
       document.createElement('br'),name(kind)+' / '+tr(types[kind].book,'Upgrade book'));
@@ -116,7 +122,9 @@ const gearUI = (() => {
     const bounded=(el,v)=>Math.max(+el.min,Math.min(+el.max,Math.floor(Number(v)||0)));
     kills.value=bounded(kills,previousKills??1);
     goal.value=bounded(goal,previousGoal??1);
-    const labels=[tr('装備品','Equipment'),...[100,60,20].map(x=>tr('装備の書 ','Upgrade book ')+x+'%'),tr('書の合計（全種類）','Any book')];
+    const labels=lootLabels(kind);
+    panel.querySelector('.loot-selected').textContent=labels[index];
+    const averages=panel.querySelector('.loot-averages');
     const grid=panel.querySelector('.loot-grid');
     const heading=panel.querySelector('h3');
     const bonus=panel.querySelector('.loot-extra');
@@ -124,17 +132,31 @@ const gearUI = (() => {
       if(!kills.validity.valid || !goal.validity.valid){
         heading.textContent=tr('討伐数は0～9999、目標個数は1～9999の整数で入力してください。','Enter whole numbers. Kills 0–9999, target 1–9999.');
         grid.replaceChildren();
+        averages.replaceChildren();
         bonus.textContent='';
         return;
       }
       const n=+kills.value, target=+goal.value;
       const {rates,chances,extra,food,drop,bookRate,bookChance}=field(party,n,target);
       rates.push(bookRate);
+      const {amount,required}=moncolleGear.lootAverages(n,target,rates[index]);
+      const unit=tr(index?'冊':'個','');
+      const metric=(label,value)=>{
+        const card=document.createElement('div'),number=document.createElement('strong');
+        number.textContent=value;
+        card.append(label,number);
+        return card;
+      };
+      averages.replaceChildren(
+        metric(tr(n+'体討伐での平均入手数','Average drops in '+n+' kills'),fmt(amount)+unit),
+        metric(tr(target+unit+'集めるのに必要な平均討伐数','Average kills for '+target),fmt(required)+tr('体',' kills'))
+      );
       chances.push(bookChance);
       panel.querySelector('summary span').textContent=tr('追加エサ +','Food +')+fmt(food)+'　'+tr('入手率','Loot')+' ×'+fmt(drop);
       heading.textContent=tr(n+'体討伐で各報酬を'+target+'個以上入手する確率','Chance of getting at least '+target+' of each reward in '+n+' kills');
       grid.replaceChildren(...labels.map((title,i)=>{
         const card=document.createElement('div'),prob=document.createElement('strong');
+        if(i===index)card.className='selected';
         const percent=100*chances[i];
         prob.textContent=target>n?'0%':percent<.01?'<0.01%':percent>99.99?'>99.99%':Number(percent.toFixed(2))+'%';
         card.append(title,prob,tr('1体あたり ','Per kill ')+fmt(100*rates[i])+'%');
@@ -155,5 +177,5 @@ const gearUI = (() => {
     }
     renderLoot();
   }
-  return {picture,strip,summary,fieldPanel,choices,mark,value,name,tr,desc};
+  return {picture,strip,summary,fieldPanel,lootLabels,choices,mark,value,name,tr,desc};
 })();
