@@ -17,7 +17,7 @@ function addGrowthShortcuts(container){
 }
 
 function createRosterView(rules,store={}){
-  const rosterVersion='2.8.3';
+  const rosterVersion='2.8.5';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -41,13 +41,10 @@ function createRosterView(rules,store={}){
     return frame;
   }
 
-  function fieldTimes(rows,settings){
+  function fieldTimes(rows){
     const {tr}=gearUI;
     const panel=element('section','field-times');
     panel.append(element('h3','',tr('中ボスの討伐時間（目安）','Estimated field boss clears')));
-    const base=settings.base==='stage'?tr('通常戦','Stage'):tr('レイド戦（仮）','Raid (provisional)');
-    panel.append(element('p','field-basis',tr('味方の攻撃力基準　','Ally attack basis · ')+base+
-      tr('　与ダメージ ',' · Damage ')+settings.percent+'%'));
     const list=element('div','field-targets');
     for(const {kind,id,hp,hit,seconds} of rows){
       const link=element('a');

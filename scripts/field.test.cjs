@@ -5,19 +5,21 @@ const {stageSlotCost:slotCost}=require('../assets/js/stage.js');
 const {recommendFieldParty,resolveFieldParty,fieldClearTimes,formatFieldTime}=require('../assets/js/roster-model.js');
 const createSimulation=require('../assets/js/simulation.js');
 const simulation=createSimulation(rules);
-// Preserve the original stage-stat comparisons for the optional stage setting.
-const pick=(items,options={})=>recommendFieldParty(items,{rules,simulation,size:7,slotCost,fieldSettings:{base:'stage'},...options});
+const pick=(items,options={})=>recommendFieldParty(items,{rules,simulation,size:7,slotCost,...options});
 const copies=(catalogId,n,extra={})=>Array.from({length:n},()=>({catalogId,category:rules.CATALOG_BY_ID[catalogId].category,level:150,...extra}));
 const both=[...copies('tsukuyomi',3),...copies('typeZero',3)];
 const count=(r,id)=>r.items.filter(i=>i.catalogId===id).length;
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=expected*1e-12);
-test('中ボス5体の画像・HPと通常戦の攻撃力を選んだ場合のNo.80の攻撃タイミング',()=>{
-  const rows=pick([{catalogId:'n80',level:1}]).clearTimes;
+test('中ボス5体の画像・HPとレイド戦基準での虹No.80の討伐時間',()=>{
+  const team=copies('n80',1,{level:150,mutation:'rainbow'});
+  const rows=pick(team).clearTimes;
   for(const row of rows)assert.equal(rules.CATALOG_BY_ID[row.id].name,row.name);
   assert.deepEqual(rows.map(b=>b.hp),[1800000,2500000,3200000,8400000,16800000]);
-  assert.deepEqual(rows.map(b=>b.seconds),[0,0,0,1,3]);
-  const boosted=pick([{catalogId:'n80',level:1}],{spares:[{kind:'arm',ticks:5,qty:1}]});
-  assert.equal(boosted.clearTimes.at(-1).seconds,2);
+  // 12,000 damage per hit, first attack at zero seconds.
+  assert.deepEqual(rows.map(b=>b.seconds),[149,208,266,null,null]);
+  const boosted=pick(team,{spares:[{kind:'arm',ticks:33,qty:1}]});
+  assert.deepEqual(boosted.clearTimes.map(b=>b.seconds),[112,156,200,null,null]);
+  assert.deepEqual(pick(team,{fieldSettings:{base:'stage',percent:50}}).clearTimes,rows);
   assert.ok(pick([{catalogId:'n01',level:1}]).clearTimes.every(b=>b.seconds===null));
 });
 
@@ -33,7 +35,7 @@ test('写真の無装備Lv1の一撃分と動画中のHP減少率を照合する
   near(dragonHit/dragon.hp,0.025);
   assert.ok(Math.abs(dragonHit/tank.hp-0.068)<0.002);
   near(dragon.power,4000);
-  near(resolveFieldParty(slots,rules,{percent:50})[1].power,2000);
+  near(resolveFieldParty(slots,rules,{base:'stage',percent:50})[1].power,4000);
 });
 
 test('7体の手動編成と手持ちの推奨編成で同じ時間が出る。空き枠は命中率に影響しない',()=>{
@@ -94,11 +96,11 @@ test('中ボスの編成・火力・討伐時間は通常戦の命中率から�
 
 test('初撃・3秒・6秒のレートを平均し、前後半で同じHPを削る',()=>{
   const tsuku=copies('tsukuyomi',1);
-  const power=rules.resolveParty(tsuku)[0].power;
+  const power=rules.resolveParty(tsuku,'field')[0].power;
   const early=power*(1+2/3+4/6)/3;
   near(pick(tsuku).overall,2/(1/early+1/(3*early)));
   const zero=copies('typeZero',1);
-  near(pick(zero).overall,rules.resolveParty(zero)[0].power*(1+1/3+2/6)/3);
+  near(pick(zero).overall,rules.resolveParty(zero,'field')[0].power*(1+1/3+2/6)/3);
 });
 
 test('JKは最初の命中時だけ2倍になり、ミスでは消費しない',()=>{
@@ -110,11 +112,11 @@ test('JKは最初の命中時だけ2倍になり、ミスでは消費しない',
   near(simulation.stageOpeningDamage(jk,3,7),jk.power*(2*p+1-(1-p)**2));
 });
 
-test('中ボスの総合火力でツクヨミ3体とゼロ1体を選ぶ',()=>{
+test('中ボスの総合火力でツクヨミ2体とゼロ3体を選ぶ',()=>{
   const best=pick(both);
-  assert.equal(count(best,'tsukuyomi'),3);
-  assert.equal(count(best,'typeZero'),1);
-  assert.ok(best.overall>pick(both.slice(1)).overall);
+  assert.equal(count(best,'tsukuyomi'),2);
+  assert.equal(count(best,'typeZero'),3);
+  assert.ok(best.overall>pick(both.slice(0,-1)).overall);
   assert.deepEqual(pick(both,{seconds:0,halfHp:true}),best);
 });
 
@@ -122,8 +124,8 @@ test('変異と2枠制限を考慮し、7体指定では1枠のキャラだけ�
   const roster=[...both,...copies('n80',7,{mutation:'rainbow'})];
   assert.equal(count(pick(roster),'n80'),7);
   const best=pick([...both,...copies('n80',7,{mutation:'rainbow',level:100})]);
-  assert.equal(count(best,'tsukuyomi'),2);
-  assert.equal(count(best,'n80'),3);
+  assert.equal(count(best,'tsukuyomi'),1);
+  assert.equal(count(best,'n80'),5);
   assert.ok(pick(both,{sevenMonsters:true}).message);
   const seven=pick(roster,{sevenMonsters:true});
   assert.equal(seven.items.length,7);
@@ -155,7 +157,7 @@ test('手持ち装備を使い切る範囲で総合火力を最大にする',()=
   for(let mask=1;mask<(1<<team.length);mask++){
     const selected=team.filter((item,i)=>mask&(1<<i));
     if(selected.reduce((s,c)=>s+slotCost(c),0)>7)continue;
-    const units=rules.resolveParty(selected);
+    const units=rules.resolveParty(selected,'field');
     for(let a=0;a<units.length;a++)for(let b=-1;b<units.length;b++){
       if(a===b)continue;
       const rates=[false,true].map(low=>units.reduce((s,u,i)=>{

@@ -1,6 +1,6 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {fieldFarm}=require('../assets/js/field-farm.js');
+const {fieldFarm,fieldFarmOrder}=require('../assets/js/field-farm.js');
 const {fieldBosses,field,lootAverages}=require('../assets/js/equipment.js');
 const team=times=>fieldBosses.map((b,i)=>({...b,seconds:times[i]}));
 const all=fieldBosses.map(b=>b.kind);
@@ -66,4 +66,55 @@ test('複数の対象を倒すまで入り直さず、抽選ごとの討伐時�
   const kills=fieldFarm(rows,['heart','pouch'],50,30);
   close(kills.heart,.6+.1*.6+.3*.6);
   close(kills.pouch,.6+.1*.3);
+});
+
+test('優先1〜5は自動の相手を含む順番を指定する',()=>{
+  const rows=team([35,25,45,120,240]);
+  for(let rank=1;rank<=5;rank++){
+    const expected=['pouch','heart','arm','shield'];
+    expected.splice(rank-1,0,'bell');
+    assert.deepEqual(fieldFarmOrder(rows,all,{bell:rank}).map(b=>b.kind),expected);
+  }
+  assert.deepEqual(fieldFarmOrder(rows,all,{pouch:5,shield:2}).map(b=>b.kind),
+    ['heart','shield','arm','bell','pouch']);
+  assert.deepEqual(fieldFarmOrder(rows,['pouch','arm','heart'],{pouch:5}).map(b=>b.kind),
+    ['heart','arm','pouch']);
+});
+
+test('アンブリクスだけ優先5なら他の4体が自動でも最後に戦い、討伐が間に合わなければ数えない',()=>{
+  const rows=team([25,35,45,120,240]);
+  close(fieldFarm(rows,all,300,null,0,{bell:5}).bell,0);
+  close(fieldFarm(rows,all,300,null,0,{bell:1}).bell,.6);
+  const sample=team([22.5,31.5,40.5,106.5,220]);
+  const run=priorities=>fieldFarm(sample,all,480*60,30,5,priorities);
+  assert.deepEqual(run({bell:5}),run({}));
+  assert.ok(run({bell:5}).bell<run({bell:1}).bell);
+});
+
+test('同順位と自動は討伐時間順。対象外は除く',()=>{
+  const rows=team([35,25,45,120,240]);
+  const priorities={bell:1,shield:2,arm:2};
+  const order=keys=>fieldFarmOrder(rows,keys,priorities).map(b=>b.kind);
+  assert.deepEqual(order(all),['bell','arm','shield','pouch','heart']);
+  assert.deepEqual(order(['pouch','arm','heart']),['pouch','arm','heart']);
+  assert.deepEqual(fieldFarmOrder(rows,all,{}).map(b=>b.kind),['pouch','heart','arm','shield','bell']);
+  assert.deepEqual(rows.map(b=>b.kind),all);
+});
+
+test('アンブリクス優先で撤退前に倒せる。残り時間に間に合わない相手は数えない',()=>{
+  const rows=team([25,35,45,120,240]);
+  const kills=fieldFarm(rows,all,300,null,0,{bell:1});
+  close(kills.bell,.6);
+  close(kills.shield,.3);
+  close(kills.heart,.6);
+  close(fieldFarm(rows,all,239,30,0,{bell:1}).bell,0);
+  close(fieldFarm(rows,all,240,30,0,{bell:1}).bell,.6);
+  close(fieldFarm(rows,all,240,30,1,{bell:1}).bell,0);
+});
+
+test('優先する相手が未討伐なら後続には進まず、対象がいない抽選では入り直す',()=>{
+  const rows=team([10,20,30,40,null]);
+  const kills=fieldFarm(rows,['heart','bell'],40,30,0,{bell:1});
+  close(kills.heart,.3+.1*.3);
+  close(kills.bell,0);
 });

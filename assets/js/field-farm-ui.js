@@ -15,15 +15,14 @@ function createFieldFarm(host){
   };
   function build(){
     sourceLanguage=moncolleLocale.language;
-    const {rows=[],party='',settings={}}=source;
+    const {rows=[],party=''}=source;
     host.replaceChildren(element('h2',tr('中ボス周回','Field boss farming')));
     if(!rows.length){
       host.append(element('p',tr('ステージ計算機で攻撃できるキャラを編成してください。おすすめの場合は先に編成に反映してください。','Add an attacker in the stage calculator. Apply a suggested party first to use it here.'),'muted'));
       return;
     }
-    const basis=settings.base==='stage'?tr('通常戦','Stage'):tr('レイド戦','Raid');
     const label=tr('現在の編成','Current party');
-    host.append(element('p',label+' · '+party+'　'+basis+' '+(settings.percent??100)+'%','ranking-summary'));
+    host.append(element('p',label+' · '+party,'ranking-summary'));
     const controls=element('div',null,'farm-controls');
     function number(id,caption,min,max,initial){
       const label=element('label',caption);
@@ -85,8 +84,8 @@ function createFieldFarm(host){
     };
     heading.append(all,reset);
     const guide=element('p',tr(
-      '優先1が最優先です。番号を付けた相手の後に「自動」の相手を狙います。同じ優先度なら討伐時間が短い順です。',
-      'Rank 1 goes first. Auto follows numbered targets. Ties go to the faster clear.'),'muted');
+      '「優先5」は5番目（対象が5体未満なら最後）です。「自動」は空いた順位に討伐時間が短い順で入ります。同じ番号なら早く倒せる相手を先に狙います。',
+      'Rank 5 goes fifth, or last if fewer than five targets are selected. Auto fills open positions in order of fastest clear. Faster clears win ties.'),'muted');
     const preview=element('p',null,'ranking-summary farm-order');
     host.append(heading,guide,list,preview,total);
     host.append(element('p',tr(

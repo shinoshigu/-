@@ -135,13 +135,9 @@ function requiredStageSlots(items, size, slotCost, sevenMonsters) {
   return { required, used, message };
 }
 
-// The field uses stage slots, traits and attack periods. Resolve only the
-// field stats separately so the stage rankings never use the field correction.
-function resolveFieldParty(items,rules,{base='field',percent=100}={}){
-  const units=rules.resolveParty(items,'field');
-  const stage=base==='stage'?rules.resolveParty(items):null;
-  const scale=Number.isFinite(percent)&&percent>0?percent/100:1;
-  return units.map((u,i)=>({...u,power:(stage?stage[i].power:u.power)*scale}));
+// Field battles use raid stats with stage slots, traits and attack periods.
+function resolveFieldParty(items,rules){
+  return rules.resolveParty(items,'field');
 }
 
 function fieldClearTimes(units,rules,simulation){
@@ -205,8 +201,8 @@ function fieldClearTimes(units,rules,simulation){
   });
 }
 
-function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[],fieldSettings}){
-  const resolve=party=>resolveFieldParty(party,rules,fieldSettings);
+function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[]}){
+  const resolve=party=>resolveFieldParty(party,rules);
   const inventory=collectionInventory(items,spares,rules);
   const {required,used:fixedSlots,message}=requiredStageSlots(inventory.roster,size,slotCost,sevenMonsters);
   if(message)return {message};
@@ -379,7 +375,7 @@ async function recommendOwnedParty(items, options) {
   }
   const best = ranked.sort(compare)[0];
   return best && { ...best, hasResult: score(best) > 0,
-    clearTimes:fieldClearTimes(resolveFieldParty(best.items,rules,options.fieldSettings),rules,simulation) };
+    clearTimes:fieldClearTimes(resolveFieldParty(best.items,rules),rules,simulation) };
 }
 
 function formatFieldTime(seconds,language='ja'){

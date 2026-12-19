@@ -1,11 +1,20 @@
-// Prioritize the user's numbered targets, then the fastest unranked ones.
+// Rank numbers are positions in the target list, before filtering each wave.
 function fieldFarmOrder(rows, targets, priorities={}){
-  const rank=b=>{
-    const n=priorities?.[b.kind];
-    return Number.isInteger(n)&&n>=1&&n<=5?n:6;
-  };
-  return rows.filter(b=>targets.includes(b.kind)).sort((a,b)=>
-    rank(a)-rank(b) || (a.seconds??Infinity)-(b.seconds??Infinity));
+  const byTime=(a,b)=>(a.seconds??Infinity)-(b.seconds??Infinity);
+  const ranked=[],auto=[],order=[];
+  for(const boss of rows){
+    if(!targets.includes(boss.kind))continue;
+    const rank=priorities?.[boss.kind];
+    if(Number.isInteger(rank)&&rank>=1&&rank<=5)ranked.push({boss,rank});
+    else auto.push(boss);
+  }
+  auto.sort(byTime);
+  ranked.sort((a,b)=>a.rank-b.rank || byTime(a.boss,b.boss));
+  for(const {boss,rank} of ranked){
+    while(auto.length && order.length<rank-1)order.push(auto.shift());
+    order.push(boss);
+  }
+  return order.concat(auto);
 }
 
 // Each wave is an independent, equally likely draw of three distinct bosses.

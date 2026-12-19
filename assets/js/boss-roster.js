@@ -1,3 +1,46 @@
+// Fill every available slot of each kind. Identical copies are interchangeable.
+// Generate one kind at a time so the Cartesian product never needs to be stored.
+function bossGearPlans(items, inventory) {
+  const groups = [];
+  for (const kind of ['arm','heart','shield']) {
+    const slots = items.flatMap((item,i) => item.gear?.some(g=>g.kind===kind) ? [] : [i]);
+    const stock = inventory.filter(g=>g.kind===kind).map(g=>({...g}));
+    const count = Math.min(slots.length,stock.reduce((sum,g)=>sum+g.qty,0));
+    if (!count) continue;
+    const choices = [];
+    function assign(start, chosen) {
+      if (chosen.length===count) {
+        choices.push(chosen);
+        return;
+      }
+      const last = slots.length-(count-chosen.length);
+      for (let i=start;i<=last;i++) for (const gear of stock) {
+        if (!gear.qty) continue;
+        gear.qty--;
+        assign(i+1,[...chosen,{index:slots[i],kind,ticks:gear.ticks}]);
+        gear.qty++;
+      }
+    }
+    assign(0,[]);
+    groups.push(choices);
+  }
+  function* distribute(depth, team) {
+    if (depth===groups.length) {
+      yield team;
+      return;
+    }
+    for (const choice of groups[depth]) {
+      const next = team.slice();
+      for (const {index,kind,ticks} of choice) {
+        const item = team[index];
+        next[index] = {...item,gear:[...(item.gear || []),{kind,ticks}]};
+      }
+      yield* distribute(depth+1,next);
+    }
+  }
+  return {count:groups.reduce((n,choices)=>n*choices.length,1),teams:distribute(0,items)};
+}
+
 async function recommendBossRoster(items, options) {
   const { baseJob, difficulty, targetRate, isCurrent } = options;
   if (difficulty != null) return recommendBossRosterAtDifficulty(items, options);
@@ -16,7 +59,7 @@ async function recommendBossRoster(items, options) {
   return highest ? { ...highest, targetRate } : { message: 'ボスHPと出目の設定を確認してください。' };
 }
 
-async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, targetRate, teamIndex = 0, resolve, equip, synergyIds, isCurrent, pause }) {
+async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficulty, targetRate, teamIndex = 0, resolve, inventory = [], progress, synergyIds, isCurrent, pause }) {
   if (!isCurrent()) return null;
   const boss = baseJob.bosses[difficulty];
   const dice = baseJob.rollTargets.map((threshold, team) => {
@@ -85,6 +128,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
   const copies = [...pool.values()].sort((a, b) => a.index - b.index);
   const selection = required.length + Math.min(openSlots, copies.length);
   const shortlists = Array.from({ length: 4 }, () => []);
+  const smallPool = new Map();
   const seen = new Set();
   let visited = 0;
   function* teams(start, team) {
@@ -103,8 +147,8 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     if (!seen.has(key)) {
       seen.add(key);
       const original = team.map(copy => copy.item);
-      const items = equip ? equip(original,resolve(original),attack) : original;
-      const units = resolve(items);
+      if (seen.size<=40) smallPool.set(key,{original});
+      const units = resolve(original);
       const dodge = baseJob.flags.traits && units.some(unit => unit.trait === 'jk') ? baseJob.traits.jkDodge : 0;
       const heals = baseJob.flags.traits && baseJob.flags.heal;
       const healer = units.some(unit => unit.trait === 'heal');
@@ -120,7 +164,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
       shortlists.forEach((list, index) => {
         const score = teamScore[index];
         if (list.length === 10 && score <= list.at(-1).score) return;
-        list.push({ key, items, units, score });
+        list.push({ key, original, score });
         list.sort((a, b) => b.score - a.score);
         if (list.length > 10) list.pop();
       });
@@ -128,64 +172,105 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     if (++visited % 250 === 0) await pause();
   }
 
-  const unique = new Map(shortlists.flat().map(team => [team.key, team]));
+  // Do not discard small rosters on the basis of unequipped stats.
+  const unique = seen.size <= 40 ? smallPool : new Map(shortlists.flat().map(team => [team.key, team]));
   const otherParties = baseJob.units.filter(unit => unit.team !== teamIndex);
-  const stability = (a, b) => b.intactWinRate - a.intactWinRate || (b.hpP10 ?? 0) - (a.hpP10 ?? 0);
-  const otherScores = (a, b) => (a.median ?? Infinity) - (b.median ?? Infinity) ||
-    b.damage - a.damage || a.key.localeCompare(b.key);
-  const byWins = (a, b) => b.wins - a.wins || stability(a, b) || otherScores(a, b);
-  const compare = (a, b) => a.rate >= targetRate && b.rate >= targetRate
-    ? stability(a, b) || byWins(a, b)
-    : byWins(a, b);
-
-  async function evaluate(team, trials, startTrial = 0) {
-    const job = { ...baseJob, units: [...team.units, ...otherParties], allyDice: dice.slice(1) };
-    const maxHp = job.units.reduce((sum, unit) => sum + unit.hp, 0);
-    const times = [];
-    const hpRates = [];
-    let damage = 0;
-    let intactWins = 0;
-    for (let trial = 0; trial < trials; trial++) {
-      if (!isCurrent()) return null;
-      const seed = baseJob.seed + Math.imul(startTrial + trial + 1, 0x9e3779b1) + Math.imul(difficulty + 1, 0x85ebca6b);
-      const result = battle.simulate(job, boss, dice[0], battle.random(seed >>> 0));
-      if (result.outcome === 'win') {
-        times.push(result.time);
-        if (result.survivors === job.units.length) intactWins++;
-        const hpLeft = result.remainingHp.reduce((sum, hp) => sum + hp, 0);
-        hpRates.push(hpLeft / maxHp);
-      }
-      damage += result.damage;
-      if ((trial + 1) % 64 === 0) await pause();
+  const plans = [...unique.values()].map(team => bossGearPlans(team.original,inventory));
+  const combinations = plans.reduce((sum,p)=>sum+p.count,0);
+  const byWins = (a,b) => b.lowRate-a.lowRate || b.nextRate-a.nextRate || b.rate-a.rate;
+  const compare = (a,b) => byWins(a,b) ||
+    b.intactWinRate-a.intactWinRate || b.lowMargin-a.lowMargin || (b.hpP10??0)-(a.hpP10??0) ||
+    (a.median??Infinity)-(b.median??Infinity) || b.damage-a.damage;
+  // With few trials many teams tie. Keep a buffer against low-roll losses.
+  const screen = (a,b) => byWins(a,b) || b.lowMargin-a.lowMargin || compare(a,b);
+  const fixedDice = [1,1.4].map(value=>dice.map(()=>value));
+  let lastPause = Date.now();
+  let checked = 0;
+  async function evaluate(team, trials, offset, extendLow=false) {
+    const units = [...team.units,...otherParties];
+    const maxHp = units.reduce((sum,u)=>sum+u.hp,0);
+    const wins = [0,0,0], times = [], hpRates = [];
+    let damage = 0, intact = 0, lowMargin = 0;
+    if (extendLow) {
+      wins[0]=team.lowWins;
+      lowMargin=team.lowMargin*team.lowTrials;
     }
-    times.sort((a, b) => a - b);
-    const mid = Math.floor(times.length / 2);
-    const median = !times.length ? null : times.length % 2 ? times[mid] : (times[mid - 1] + times[mid]) / 2;
-    hpRates.sort((a, b) => a - b);
-    const hpP10 = hpRates[Math.ceil(hpRates.length * 0.1) - 1] ?? null;
-    return {
-      ...team, difficulty, wins: times.length, median, damage: damage / trials,
-      rate: times.length / trials, intactWinRate: intactWins / trials, hpP10,
-    };
+    // Use identical seeds across all loadouts, as in the fixed-roll forecast.
+    const scenarios = extendLow ? [fixedDice[0]] : [...fixedDice,dice];
+    for (const [i,settings] of scenarios.entries()) {
+      const job = {...baseJob,units,allyDice:settings.slice(1)};
+      for (let k=0;k<trials;k++) {
+        if (k%32===0 && Date.now()-lastPause>=35) {
+          progress?.(checked,combinations);
+          await pause();
+          lastPause=Date.now();
+        }
+        if (!isCurrent()) return null;
+        const seed=baseJob.seed+Math.imul(offset+k+1,0x9e3779b1)+Math.imul(difficulty+1,0x85ebca6b);
+        const result=battle.simulate(job,boss,settings[0],battle.random(seed>>>0));
+        if (i===2) damage+=result.damage;
+        if (result.outcome!=='win') continue;
+        wins[i]++;
+        if (i===1) continue;
+        const hp=result.remainingHp.reduce((sum,h)=>sum+h,0)/maxHp;
+        if (i===0) lowMargin+=hp;
+        else {
+          hpRates.push(hp);
+          times.push(result.time);
+          if (result.survivors===units.length) intact++;
+        }
+      }
+    }
+    const lowTrials=extendLow ? team.lowTrials+trials : trials;
+    const low={lowRate:wins[0]/lowTrials,lowWins:wins[0],lowTrials,lowMargin:lowMargin/lowTrials};
+    if (extendLow) return {...team,...low};
+    times.sort((a,b)=>a-b);
+    hpRates.sort((a,b)=>a-b);
+    const mid=Math.floor(times.length/2);
+    const median=!times.length ? null : times.length%2 ? times[mid] : (times[mid-1]+times[mid])/2;
+    return {...team,difficulty,combinations,...low,nextRate:wins[1]/trials,
+      wins:wins[2],rate:wins[2]/trials,median,damage:damage/trials,intactWinRate:intact/trials,
+      hpP10:hpRates[Math.ceil(hpRates.length*0.1)-1]??null};
   }
 
-  const screeningTrials = 48;
+  // Every allocation gets the same three tests. Retain a bounded shortlist.
+  const screeningTrials = combinations<=100 ? 32 : combinations<=1200 ? 8 : combinations<=10000 ? 3 : 1;
   const screened = [];
-  for (const team of unique.values()) {
-    const score = await evaluate(team, screeningTrials);
+  for (const plan of plans) for (const items of plan.teams) {
+    const score = await evaluate({items,units:resolve(items)},screeningTrials,10100);
     if (!score) return null;
-    screened.push(score);
+    checked++;
+    if (screened.length<48 || screen(score,screened.at(-1))<0) {
+      screened.push(score);
+      screened.sort(screen);
+      if (screened.length>48) screened.pop();
+    }
   }
-  // Retest both the most durable candidates and the highest-win candidates on fresh runs.
-  const promising = [...screened].sort(compare).slice(0, 4);
-  const strongest = screened.sort(byWins).slice(0, 2);
-  const finalists = [];
-  for (const team of new Set([...promising, ...strongest])) {
-    const score = await evaluate(team, baseJob.trials, screeningTrials);
+  progress?.(checked,combinations);
+  const refined=[];
+  for (const team of screened) {
+    const score=await evaluate(team,64,10000);
+    if (!score) return null;
+    refined.push(score);
+  }
+  const finalists=[];
+  for (const team of refined.sort(screen).slice(0,8)) {
+    const score=await evaluate(team,baseJob.trials,0);
     if (!score) return null;
     finalists.push(score);
+  }
+
+  // A short clean run can hide rare losses. Extend tied perfect runs only
+  // for the minimum multiplier, retaining the user's other trial counts.
+  const perfect=finalists.filter(team=>team.lowRate===1);
+  if (perfect.length>1 && baseJob.trials<10000) {
+    for (let i=0;i<finalists.length;i++) {
+      const score=await evaluate(finalists[i],10000-baseJob.trials,baseJob.trials,true);
+      if (!score) return null;
+      finalists[i]=score;
+    }
   }
   return finalists.sort(compare)[0];
 }
 
-if (typeof module === 'object' && module.exports) module.exports = recommendBossRoster;
+if (typeof module === 'object' && module.exports) module.exports = Object.assign(recommendBossRoster,{bossGearPlans});
