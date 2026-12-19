@@ -14,7 +14,6 @@
   const linked=new URLSearchParams(location.search).get('field');
   let lootKind=[linked,saved.lootKind,item.kind].find(k=>Object.hasOwn(types,k));
   let lootIndex=[0,1,2,3,4].includes(saved.lootIndex)?saved.lootIndex:0;
-  const farm=createFieldFarm($('field-farm'),true);
   if(item.left==null)item.left=remaining(item.kind,item.ticks)[0];
   const stocks={};
   for(const kind of Object.keys(types)){
@@ -33,11 +32,7 @@
   function loot(){
     const gear=['pouch','bell'].filter(k=>$(k).value).map(kind=>({kind,ticks:+$(kind).value}));
     $('loot-item').value=lootKind+'-'+lootIndex;
-    $('loot-boss').value=lootKind;
     fieldPanel($('loot'),[{gear}],saved,save,lootKind,lootIndex);
-    const {rates,bookRate}=moncolleGear.field([{gear}],1);
-    farm.setReward({kind:lootKind,label:gearUI.lootLabels(lootKind)[lootIndex],
-      rate:[...rates,bookRate][lootIndex],unit:tr(lootIndex?'冊':'個','')});
     $('loot').querySelector('details').open=true;
   }
   function render(){
@@ -52,11 +47,6 @@
     set('clear','使用回数をクリア','Clear attempts');
     set('outcome-title','強化後の効果と確率','Outcome probabilities');
     set('loot-title','中ボス報酬','Field boss rewards');
-    const select=$('loot-boss');
-    set('loot-boss-label','狙う中ボスと装備','Field boss and gear');
-    select.replaceChildren(...moncolleGear.fieldBosses.map(b=>new Option(tr(b.name,b.en)+' · '+name(b.kind),b.kind)));
-    select.value=lootKind;
-    select.onchange=()=>{lootKind=select.value;loot();save();};
     set('loot-item-label','目的アイテム','Target item');
     const items=$('loot-item');
     items.replaceChildren(...moncolleGear.fieldBosses.map(b=>{
@@ -76,7 +66,7 @@
       b.append(gearUI.picture(k),name(k));
       b.setAttribute('aria-pressed',String(item.kind===k));
       b.onclick=()=>{
-        if(item.kind===k){lootKind=k;select.value=k;loot();save();return;}
+        if(item.kind===k){lootKind=k;loot();save();return;}
         item={kind:k,ticks:types[k].base,left:7};
         lootKind=k;
         automatic=true;target=0;render();

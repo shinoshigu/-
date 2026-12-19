@@ -19,7 +19,7 @@
 .loot-grid{grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr))}
 .loot-grid small{display:block;margin-top:6px;font-size:.74rem;color:#175e53}
 .loot-grid div.selected{background:#e5f6f1;border-color:#b7ded5}
-.loot-boss-picker{display:grid;gap:6px;font-size:.86rem;font-weight:650}
+.loot-item-picker{display:grid;gap:6px;font-size:.86rem;font-weight:650}
 .field-identity{display:flex;align-items:center;gap:10px;font-weight:650;margin-top:12px;overflow-wrap:anywhere}
 .field-identity img{width:44px;height:44px;border-radius:7px}
 .loot-grid div{padding:9px 4px;border:1px solid #d7e1ed;border-radius:8px;background:#fff;text-align:center;font-size:.76rem;color:#425d76}
@@ -96,16 +96,13 @@
 }
 @media(max-width:360px){.gear-strip .symbol{display:none}}
 
-.loot-boss-picker + .loot-boss-picker{margin-top:12px}
 .loot-averages,.farm-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:10px;margin:14px 0}
 .loot-averages div,.farm-total{padding:12px 14px;border-radius:10px;background:#e4f6f1;color:#115c52;font-size:.9rem;font-weight:600}
 .loot-averages strong{display:block;font-size:1.45rem;margin-top:4px}
 .loot-grid div.selected{border:2px solid #14816d}
 #field-farm h2{margin-top:18px}
 #field-farm h3{font-size:1rem;margin:18px 0 8px}
-.farm-controls label,.farm-import{display:grid;gap:5px;min-width:0;font-size:.85rem;font-weight:600}
-.farm-import{margin:12px 0}
-.farm-import input{max-width:100%}
+.farm-controls label{display:grid;gap:5px;min-width:0;font-size:.85rem;font-weight:600}
 .farm-check,.farm-row{display:flex;align-items:center;gap:10px;cursor:pointer}
 .farm-check{color:#12584d;font-weight:650}
 .farm-targets{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:18px 0 10px}
@@ -118,7 +115,6 @@
 .farm-row:has(:checked){background:#f4f8fd}
 .farm-row:has(:focus-visible){outline:2px solid #14569d}
 .farm-total{margin:12px 0;font-size:1rem}
-.farm-total div{margin-top:4px}
 #recommended-field-times:not([hidden]) + #manual-field-times{border-top:1px solid #c9d7e7}
 .open-field{margin:8px 0}
 @media(max-width:560px){

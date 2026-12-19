@@ -1,14 +1,12 @@
-// Stage and gear pages share targets and timing but never overwrite the party.
-function createFieldFarm(host, gearPage=false){
+function createFieldFarm(host){
   const {tr}=gearUI;
   const key='moncolle-field-farm-v28';
-  let state={}, source={}, reward, sourceLanguage;
+  let state={}, source={}, sourceLanguage;
   function read(){
     try{state=JSON.parse(localStorage.getItem(key))||{};}catch{state={};}
   }
   read();
   const fmt=n=>Number(n.toFixed(3)).toLocaleString('en-US');
-  const find=id=>host.querySelector('#'+id);
   const element=(tag,text,cls)=>{
     const node=document.createElement(tag);
     if(text!=null)node.textContent=text;
@@ -17,42 +15,14 @@ function createFieldFarm(host, gearPage=false){
   };
   function build(){
     sourceLanguage=moncolleLocale.language;
-    const {rows=[],party='',settings={},fromFile=false}=source;
+    const {rows=[],party='',settings={}}=source;
     host.replaceChildren(element('h2',tr('中ボス周回','Field boss farming')));
-    const help=element('p',null,'muted');
-    if(gearPage){
-      const link=element('a',tr('ステージ計算機','Stage calculator'));
-      link.href='../index.html#fieldTab';
-      help.append(link,tr('の保存編成を使用。別の端末やローカル版では、ステージの設定ファイルも読み込めます。',' · Uses the saved party. You can also load a stage settings file.'));
-      const label=element('label',tr('ステージ設定を読み込む','Load stage settings'),'farm-import');
-      const file=element('input');
-      file.type='file';file.accept='.json';file.id='farm-file';
-      file.onchange=async()=>{
-        if(!file.files.length)return;
-        try{
-          const data=JSON.parse(await file.files[0].text());
-          source=loadStageParty(data);
-          imported=data;
-          source.fromFile=true;
-          build();
-        }catch{find('farm-error').textContent=tr('ステージ設定を読み込めません。','Invalid stage settings.');}
-      };
-      label.append(file);
-      help.append(label,element('span',null,'warn'));
-      help.lastChild.id='farm-error';
-      if(fromFile){
-        const reset=element('button',tr('保存編成に戻す','Use saved party'));
-        reset.type='button';reset.onclick=refresh;
-        help.append(reset);
-      }
-      host.append(help);
-    }
     if(!rows.length){
       host.append(element('p',tr('ステージ計算機で攻撃できるキャラを編成してください。おすすめの場合は先に編成に反映してください。','Add an attacker in the stage calculator. Apply a suggested party first to use it here.'),'muted'));
       return;
     }
     const basis=settings.base==='stage'?tr('通常戦','Stage'):tr('レイド戦','Raid');
-    const label=fromFile?tr('読込編成','Loaded party'):tr('現在の編成','Current party');
+    const label=tr('現在の編成','Current party');
     host.append(element('p',label+' · '+party+'　'+basis+' '+(settings.percent??100)+'%','ranking-summary'));
     const controls=element('div',null,'farm-controls');
     function number(id,caption,min,max,initial){
@@ -91,20 +61,13 @@ function createFieldFarm(host, gearPage=false){
     total.id='farm-total';total.setAttribute('aria-live','polite');
     const heading=element('div',null,'farm-targets');
     heading.append(element('h3',tr('討伐対象と平均討伐数','Targets and average kills')));
-    const preset=(text,kind)=>{
-      const button=element('button',text);
-      button.type='button';
-      button.onclick=()=>{
-        for(const {box} of targets)box.checked=!kind||box.value===kind;
-        change();
-      };
-      heading.append(button);
+    const all=element('button',tr('全て狙う','All targets'));
+    all.type='button';
+    all.onclick=()=>{
+      for(const {box} of targets)box.checked=true;
+      change();
     };
-    if(reward){
-      const boss=rows.find(b=>b.kind===reward.kind);
-      preset(tr(boss.name+'だけ狙う','Only '+boss.en),reward.kind);
-    }
-    preset(tr('全て狙う','All targets'));
+    heading.append(all);
     host.append(heading,list,total);
     host.append(element('p',tr(
       '各戦はHP満タンで開始。出現から5分未満かつ周回終了までに倒した分だけを数えます。倒し切れない相手が残れば次の出現まで待ちます。',
@@ -128,10 +91,6 @@ function createFieldFarm(host, gearPage=false){
       }
       const sum=Object.values(kills).reduce((a,b)=>a+b,0);
       total.textContent=tr(minutes.value+'分で平均 '+fmt(sum)+' 体',fmt(sum)+' kills on average in '+minutes.value+' min');
-      if(reward){
-        const mean=kills[reward.kind]*reward.rate;
-        total.append(element('div',reward.label+' · '+tr('平均 ','Avg. ')+fmt(mean)+reward.unit));
-      }
     }
     function change(){
       update();
@@ -140,38 +99,14 @@ function createFieldFarm(host, gearPage=false){
     controls.oninput=toggle.onchange=list.onchange=change;
     update();
   }
-  let rules,simulation,imported;
-  function loadStageParty(data){
-    if(!Array.isArray(data?.chars)||data.chars.length!==7)throw Error('Invalid party');
-    rules??=createMoncolleCharacters(window.moncolleLocalCatalog);
-    simulation??=createMoncolleSimulation(rules);
-    const {normalizeChar}=stageInputs(rules);
-    return stageFieldData({...data,chars:data.chars.map(normalizeChar)},rules,simulation);
-  }
-  function refresh(){
-    imported=null;
-    try{
-      const raw=readStageParty();
-      source=raw?loadStageParty(JSON.parse(raw)):{};
-    }catch{source={};}
-    build();
-  }
   window.addEventListener('storage',e=>{
     if(e.key===key){read();build();}
-    if(gearPage && !source.fromFile && (e.key===stageStorageKey||e.key===null))refresh();
   });
   return {
     show(data){
       if(sourceLanguage===moncolleLocale.language && JSON.stringify(source)===JSON.stringify(data))return;
       source=data;
       build();
-    },
-    setReward(value){
-      reward=value;
-      if(imported){
-        source={...loadStageParty(imported),fromFile:true};
-        build();
-      }else refresh();
     }
   };
 }
