@@ -5,11 +5,24 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   const catalog = $('roster-catalog-grid');
   const category = $('roster-category');
   const search = $('roster-search');
-  const rosterVersion='2.7.4';
+  const rosterVersion='2.7.6';
   const goal = $('roster-goal');
   const button = $('roster-recommend');
   const status = $('roster-status');
   const result = $('roster-result');
+  const mustKey = store.fieldBoss ? 'mustStage' : 'mustBoss';
+  const fixedBar = element('div', 'roster-fixed-bar');
+  const fixedCount = element('strong');
+  const clearFixed = element('button');
+  clearFixed.type = 'button';
+  fixedBar.append(fixedCount, clearFixed);
+  owned.after(fixedBar);
+  clearFixed.addEventListener('click', () => {
+    store.set(store.get().map(item => ({ ...item, [mustKey]: false })));
+    for (const checkbox of owned.querySelectorAll('input[type="checkbox"]')) checkbox.checked = false;
+    invalidate();
+    goal.focus({preventScroll:true});
+  });
   let generation = 0;
   let recommendation;
   let running = false;
@@ -32,9 +45,9 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     fallback.setAttribute('aria-hidden', 'true');
     const image = element('img');
     image.alt = '';
-    image.width = 261;
-    image.height = 286;
-    image.src = (store.iconBase || './icon/') + entry.id + '.png';
+    image.width = image.height = 320;
+    image.src = (store.iconBase || './icon/') + entry.id + '.png?v=' + rosterVersion;
+    image.addEventListener('load', () => { fallback.hidden = true; });
     if (lazy) image.loading = 'lazy';
     image.addEventListener('error', () => { image.hidden = true; });
     frame.append(fallback, image);
@@ -42,10 +55,21 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   }
 
   function updateStatus() {
-    const empty = store.get().length === 0;
-    button.disabled = running || empty;
+    const items = store.get();
+    const { required, used, message: warning } = store.fieldBoss
+      ? requiredStageSlots(items, stagePartySize, stageSlotCost, $('roster-size').value === 'seven')
+      : { required: items.filter(item => item.mustBoss) };
+    const problem = warning || (!store.fieldBoss && required.length > 3
+      ? 'ボス戦で「必ず入れる」を指定できるのは3体までです。' : '');
+    fixedBar.hidden = !required.length;
+    fixedCount.textContent = store.fieldBoss
+      ? t('必ず入れる · {0}体（{1}/7枠）', required.length, used)
+      : t('必ず入れる · {0}/3体', required.length);
+    clearFixed.textContent = t('指定をすべて解除');
+    button.disabled = running || !items.length || !!problem;
     result.hidden = !recommendation;
-    status.textContent = t(running ? '手持ちから編成を比較中…' : message);
+    status.classList.toggle('roster-warning', !!(problem || message));
+    status.textContent = t(problem || (running ? '手持ちから編成を比較中…' : message));
   }
 
   function invalidate() {
@@ -88,7 +112,17 @@ function initializeMoncolleRoster(rules, store, onApplied) {
 
   function editor(item, index, number, entry) {
     const row = element('div', 'roster-copy');
-    row.append(element('span', 'roster-copy-number', t('{0}体目', number)));
+    const header = element('div', 'roster-copy-header');
+    const toggle = element('label', 'roster-must');
+    const checkbox = element('input');
+    checkbox.type = 'checkbox';
+    checkbox.checked = !!item[mustKey];
+    checkbox.dataset.index = index;
+    checkbox.dataset.key = mustKey;
+    checkbox.setAttribute('aria-label', t('{0}の{1}体目を必ず入れる', plainName(entry), number));
+    toggle.append(checkbox, t('必ず入れる'));
+    header.append(element('span', 'roster-copy-number', t('{0}体目', number)), toggle);
+    row.append(header);
     const controls = [
       ['level', 'Lv', 1, 150],
       ...(rules.supportsLimitBreak(entry.category) ? [['limitBreak', '凸', 0, 10]] : []),
@@ -302,6 +336,28 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const { items } = recommendation;
     $('roster-summary').textContent = store.summary(recommendation);
     result.querySelector('.reward-gear')?.remove();
+    result.querySelector('.field-times')?.remove();
+    if (recommendation.clearTimes) {
+      const {tr}=gearUI;
+      const panel=element('section','field-times');
+      panel.append(element('h3','',tr('中ボス別の討伐目安','Estimated field boss clears')));
+      const list=element('div','field-targets');
+      for(const {kind,id,hp,seconds} of recommendation.clearTimes){
+        const link=element('a');
+        link.href='./gear/index.html?field='+kind+'#loot-title';
+        const time=seconds===null?tr('5分で未討伐','Over 5 min'):seconds===0?tr('初撃','First hit'):seconds+tr('秒','s');
+        const portraits=element('span','field-portraits');
+        portraits.append(icon(rules.CATALOG_BY_ID[id]),gearUI.picture(kind));
+        link.append(portraits,element('strong','',plainName(rules.CATALOG_BY_ID[id])),
+          element('span','','HP '+hp.toLocaleString('en-US')),element('b','',time),
+          element('span','field-link',gearUI.name(kind)+' ↗'));
+        list.append(link);
+      }
+      panel.append(list,element('p','muted',tr(
+        '攻撃開始からの目安です。命中率込みの平均ダメージを攻撃ごとに積み上げます。移動や被弾は含みません。装備を選ぶと報酬確率を確認できます。',
+        'Estimates use expected damage per attack, including accuracy. Travel and incoming hits are excluded. Select gear to see loot odds.')));
+      $('roster-result-cards').after(panel);
+    }
     if(recommendation.rewards?.length){
       const note=element('div','reward-gear',gearUI.tr('報酬用の候補（火力計算の対象外）','Loot options (excluded from damage)'));
       for(const g of recommendation.rewards){
@@ -319,6 +375,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
         rules.supportsLimitBreak(entry.category) && t('{0}凸', item.limitBreak),
       ].filter(Boolean).join(' · ');
       card.append(icon(entry), element('strong', '', plainName(entry)), element('span', 'muted', traits));
+      if (item[mustKey]) card.append(element('span', 'roster-fixed-badge', t('指定済み')));
       if(recommendation.field){
         card.append(element('strong','field-score',gearUI.tr('貢献 ','Share ')+rules.formatStat(recommendation.contributions[i])));
       }
@@ -339,7 +396,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const catalogId = card.dataset.catalogId;
     const items = store.get();
     const previous = items.findLast(item => item.catalogId === catalogId);
-    store.set([...items, { ...previous, catalogId }]);
+    store.set([...items, { ...previous, catalogId, mustStage: false, mustBoss: false }]);
     renderOwned();
     renderCatalogCounts();
     invalidate();
@@ -369,9 +426,9 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const key = field.dataset.key;
     const items = [...store.get()];
     if (!items[index]) return;
-    items[index] = { ...items[index], [key]: field.value };
+    items[index] = { ...items[index], [key]: key === mustKey ? field.checked : field.value };
     store.set(items);
-    field.value = store.get()[index][key];
+    if (key !== mustKey) field.value = store.get()[index][key];
     invalidate();
   }
   owned.addEventListener('change', event => updateCopy(event.target));

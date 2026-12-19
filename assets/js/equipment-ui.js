@@ -78,19 +78,21 @@ const gearUI = (() => {
       save(selects.filter(el=>el.value).map(el=>({kind:el.dataset.gear,ticks:+el.value})));
     };
   }
-  function fieldPanel(host,party,saved,save) {
+  function fieldPanel(host,party,saved,save,kind) {
     let panel=host.querySelector('.field-loot');
     if(!panel){
       panel=document.createElement('details');
       panel.className='field-loot gear-plan';
       host.append(panel);
     }
-    const key=JSON.stringify([en(),party.map(c=>c.gear)]);
+    const boss=moncolleGear.fieldBosses.find(b=>b.kind===kind);
+    const key=JSON.stringify([en(),kind,party.map(c=>c.gear)]);
     if(panel.dataset.key===key)return;
     panel.dataset.key=key;
     const previousKills=panel.querySelector('#loot-kills')?.value??saved.kills;
     const previousGoal=panel.querySelector('#loot-goal')?.value??saved.lootGoal;
     panel.innerHTML=`<summary>${tr('中ボス報酬の試算','Field boss loot')}<span></span></summary>
+      <div class="field-identity"></div>
       <div class="loot-controls">
         <label>${tr('討伐数','Kills')}<input id="loot-kills" type="number" inputmode="numeric" min="0" max="9999" step="1" required></label>
         <label>${tr('目標個数','Target quantity')}<input id="loot-goal" type="number" inputmode="numeric" min="1" max="9999" step="1" required></label>
@@ -100,13 +102,20 @@ const gearUI = (() => {
         <div class="loot-grid"></div>
         <p class="loot-extra"></p>
       </div>
-      <p class="gear-hint">${tr('中ボスは5分ごとに3体出現します。各報酬は討伐1回につき最大1個とし、毎回同じ入手率で独立に抽選されると仮定しています。','Three field bosses appear every 5 minutes. Assumes independent kills, a constant rate and at most one of each reward per kill.')}</p>
+      <p class="gear-hint">${tr('ステージ2～25に5分ごとに最大3体が出現し、5分で撤退します。討伐時に同じステージにいれば、攻撃していなくても報酬を受け取れます。','Up to three bosses appear every five minutes on stages 2–25 and leave after five minutes. Everyone on the stage when a boss falls gets rewards.')}</p>
+      <p class="gear-hint">${tr('選択した中ボスの討伐数を入力してください。エサは毎回確定。書は3種類から最大1冊で、装備品は別抽選です。討伐ごとの抽選は独立と仮定します。','Count kills of the selected boss. Food is guaranteed. Up to one book drops per kill, separately from equipment. Kills are assumed independent.')}</p>
+      <a href="https://portal.monstercollection.chatgpt.site/#field" target="_blank" rel="noopener">${tr('公式の報酬一覧 ↗','Official drops ↗')}</a>
       <p class="gear-hint">${tr('編成で最も強いポーチと鈴を選んでください。鈴の倍率を入手率に掛け、追加エサは端数処理前の合計を表示します。','Select the strongest pouch and bell in your party. Bell multipliers scale drop rates. Extra food is shown before rounding.')}</p>`;
     const kills=panel.querySelector('#loot-kills'), goal=panel.querySelector('#loot-goal');
+    const portrait=document.createElement('img'), details=document.createElement('span');
+    portrait.alt='';
+    portrait.src='../icon/'+boss.id+'.png?v=2.7.6';
+    details.append(tr(boss.name,boss.en)+' · HP '+boss.hp.toLocaleString('en-US'),document.createElement('br'),name(kind)+' / '+tr(types[kind].book,'Upgrade book'));
+    panel.querySelector('.field-identity').append(portrait,details);
     const bounded=(el,v)=>Math.max(+el.min,Math.min(+el.max,Math.floor(Number(v)||0)));
     kills.value=bounded(kills,previousKills??1);
     goal.value=bounded(goal,previousGoal??1);
-    const labels=[tr('装備品','Equipment'),...[100,60,20].map(x=>tr('装備の書 ','Upgrade book ')+x+'%')];
+    const labels=[tr('装備品','Equipment'),...[100,60,20].map(x=>tr('装備の書 ','Upgrade book ')+x+'%'),tr('書の合計（全種類）','Any book')];
     const grid=panel.querySelector('.loot-grid');
     const heading=panel.querySelector('h3');
     const bonus=panel.querySelector('.loot-extra');
@@ -118,7 +127,9 @@ const gearUI = (() => {
         return;
       }
       const n=+kills.value, target=+goal.value;
-      const {rates,chances,extra,food,drop}=field(party,n,target);
+      const {rates,chances,extra,food,drop,bookRate,bookChance}=field(party,n,target);
+      rates.push(bookRate);
+      chances.push(bookChance);
       panel.querySelector('summary span').textContent=tr('追加エサ +','Food +')+fmt(food)+'　'+tr('入手率','Loot')+' ×'+fmt(drop);
       heading.textContent=tr(n+'体討伐で各報酬を'+target+'個以上入手する確率','Chance of getting at least '+target+' of each reward in '+n+' kills');
       grid.replaceChildren(...labels.map((title,i)=>{
@@ -126,6 +137,10 @@ const gearUI = (() => {
         const percent=100*chances[i];
         prob.textContent=target>n?'0%':percent<.01?'<0.01%':percent>99.99?'>99.99%':Number(percent.toFixed(2))+'%';
         card.append(title,prob,tr('1体あたり ','Per kill ')+fmt(100*rates[i])+'%');
+        const threshold=moncolleGear.killsForGoal(target,rates[i]);
+        const hint=document.createElement('small');
+        hint.textContent=tr('90%到達 · '+(threshold??'9,999超')+'体','90% · '+(threshold??'>9,999')+' kills');
+        card.append(hint);
         return card;
       }));
       bonus.textContent=tr('ポーチの追加エサ　合計 +'+fmt(extra)+'個','Extra food from pouch　+'+fmt(extra)+' total');

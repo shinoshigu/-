@@ -1,11 +1,46 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const gear=require('../assets/js/equipment.js');
+test('書の合計は1討伐につき最大1冊。90%到達は最小の討伐数',()=>{
+  assert.equal(gear.field([],1).bookChance,.55);
+  assert.equal(gear.field([],1,2).bookChance,0);
+  assert.ok(Math.abs(gear.field([],2,2).bookChance-.55**2)<1e-12);
+  assert.equal(gear.killsForGoal(1,.125),18);
+  assert.equal(gear.killsForGoal(1,.55),3);
+  assert.equal(gear.killsForGoal(9999,.05),null);
+  const loot=gear.field([{gear:[{kind:'bell',ticks:147}]}],30,3);
+  assert.equal(loot.bookRate,.55*1.47);
+  for(const p of [...loot.rates,loot.bookRate]){
+    const n=gear.killsForGoal(3,p);
+    assert.ok(gear.atLeast(n,3,p)>=.9 && gear.atLeast(n-1,3,p)<.9);
+  }
+});
 const rules=require('../assets/js/characters.js')(require('../assets/data/characters.json'));
 const simulation=require('../assets/js/simulation.js')(rules);
 const model=require('../assets/js/boss-model.js');
 const battle=require('../assets/js/boss-battle.js');
 const {normalizeOwnedRoster}=require('../assets/js/roster-model.js');
+test('以前の装備スタックは個別に展開し、同じ効果でも独立して編集できる',()=>{
+  const old=[{kind:'arm',ticks:9,qty:3},{kind:'heart',ticks:4,qty:1},{kind:'bell',ticks:111,qty:2}];
+  const copies=gear.inventoryCopies(old,true);
+  assert.deepEqual(copies.map(g=>g.ticks),[9,9,9,4,111,111]);
+  assert.ok(copies.every(g=>g.qty===1));
+  copies[1].ticks=5;
+  assert.equal(old[0].ticks,9);
+  const reloaded=gear.inventoryCopies(JSON.parse(JSON.stringify(copies)),true);
+  assert.deepEqual(reloaded.map(g=>g.ticks),[9,5,9,4,111,111]);
+  assert.deepEqual(gear.inventoryCopies(reloaded).map(g=>g.ticks),[9,5,9,4]);
+  assert.deepEqual(gear.inventory(reloaded),[
+    {kind:'arm',ticks:9,qty:2},{kind:'arm',ticks:5,qty:1},{kind:'heart',ticks:4,qty:1}
+  ]);
+});
+
+test('個別装備は未強化値と強化刻みを守り、個数が不正なデータを除外する',()=>{
+  const rows=[null,{kind:'arm',ticks:6,qty:1},{kind:'shield',qty:2},{kind:'pouch',ticks:14,qty:1},
+    {kind:'arm',ticks:9,qty:-1},{kind:'bell',ticks:111,qty:1.5}];
+  assert.deepEqual(gear.inventoryCopies(rows,true).map(g=>g.ticks),[2,2,14]);
+});
+
 const slot=(gear=[])=>({catalogId:'n01',category:rules.CATALOG_BY_ID.n01.category,mutation:'normal',level:1,limitBreak:0,gear});
 const full=[{kind:'arm',ticks:47},{kind:'heart',ticks:46},{kind:'shield',ticks:44}];
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,actual+' vs '+expected);

@@ -8,6 +8,8 @@ function normalizeOwnedRoster(items, rules) {
     const mutation = Object.hasOwn(rules.MUTATIONS[category] || {}, item.mutation) ? item.mutation : 'normal';
     const gear = rules.gear.combat(item.gear);
     return [{
+      ...(item.mustStage === true ? { mustStage: true } : {}),
+      ...(item.mustBoss === true ? { mustBoss: true } : {}),
       ...(gear.length ? {gear} : {}), catalogId, category, mutation, level: bounded(item.level, 1, 150),
       limitBreak: rules.supportsLimitBreak(category) ? bounded(item.limitBreak, 0, 10) : 0,
     }];
@@ -112,8 +114,43 @@ function retainRates(states,key,option){
   states.set(key,kept);
 }
 
+function requiredStageSlots(items, size, slotCost, sevenMonsters) {
+  const required = items.filter(item => item.mustStage);
+  const used = required.reduce((sum, item) => sum + slotCost(item), 0);
+  const message = used > size ? '「必ず入れる」の合計が7枠を超えています。指定を減らしてください。'
+    : sevenMonsters && used > required.length ? '2枠のキャラを必ず入れるには、編成の条件を「最大7枠」に変更してください。' : '';
+  return { required, used, message };
+}
+
+// Difference consecutive cumulative expectations to count JK's first hit
+// only once. Simultaneous shots all see the same pre-hit HP.
+function fieldClearTimes(units,rules,simulation){
+  const rows=rules.gear.fieldBosses.map(b=>({...b,left:b.hp,seconds:null}));
+  const schedule=units.map(unit=>({unit,period:rules.stageAttackPeriod(unit),next:0}));
+  for(let time=0;time<300 && rows.some(row=>row.left>0);){
+    const hits=[0,0];
+    for(const shot of schedule){
+      if(shot.next!==time)continue;
+      shot.next+=shot.period;
+      for(const phase of [0,1]){
+        const damage=t=>simulation.stageOpeningDamage(shot.unit,t,units.length,!!phase);
+        hits[phase]+=damage(shot.next)-(time?damage(time):0);
+      }
+    }
+    for(const row of rows){
+      if(row.left<=0)continue;
+      row.left-=hits[row.left<=row.hp/2 ? 1 : 0];
+      if(row.left<=0)row.seconds=time;
+    }
+    time=Math.min(...schedule.map(s=>s.next));
+  }
+  return rows;
+}
+
 function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[]}){
   const inventory=collectionInventory(items,spares,rules);
+  const {required,used:fixedSlots,message}=requiredStageSlots(inventory.roster,size,slotCost,sevenMonsters);
+  if(message)return {message};
   const roster=inventory.roster.filter(i=>!sevenMonsters || slotCost(i)===1);
   const pool=rules.gear.inventory(inventory.spares,true);
   const arms=pool.filter(g=>g.kind==='arm').flatMap(g=>Array(Math.min(g.qty,size)).fill(g.ticks)).slice(0,size);
@@ -130,13 +167,17 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   });
 
   let best;
-  for(let count=sevenMonsters?size:1;count<=Math.min(size,roster.length);count++){
+  const maxCount=Math.min(size-fixedSlots+required.length,roster.length);
+  for(let count=sevenMonsters?size:Math.max(1,required.length);count<=maxCount;count++){
     const states=Array.from({length:count+1},()=>new Map());
     states[0].set('start',[{used:0,mask:0,balance:0,extra:0,worn:0,early:0,late:0,choices:[]}]);
     // All copies can wear one bracelet. Only the strongest count are useful.
     const limit=Math.min(count,arms.length);
     for(const {item,sign,variants,cost} of candidates){
       if(cost+count-1>size)continue;
+      // A required copy cannot be skipped. Discard old states only after
+      // extending them, preserving every legal pairing and bracelet choice.
+      if(item.mustStage)states[count].clear();
       const scores=variants.map(({paired,unit})=>({paired,...fieldRates(unit,simulation,count)}));
       for(let n=count-1;n>=0;n--){
         const remaining=count-n-1;
@@ -163,6 +204,7 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
             }
           }
         }
+        if(item.mustStage)states[n].clear();
       }
     }
     for(const list of states[count].values())for(const option of list){
@@ -174,14 +216,16 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
     .map(({item,arm})=>arm?{...item,gear:[{kind:'arm',ticks:arm}]}:item);
   const defense=pool.filter(g=>g.kind==='heart'||g.kind==='shield');
   const chosen=rules.gear.allocate(team,defense,rules.resolveParty(team),u=>u.power);
-  const rates=rules.resolveParty(chosen).map(u=>fieldRates(u,simulation,team.length));
+  const units=rules.resolveParty(chosen);
+  const rates=units.map(u=>fieldRates(u,simulation,team.length));
   const early=rates.reduce((sum,r)=>sum+r.early,0);
   const late=rates.reduce((sum,r)=>sum+r.late,0);
   const overall=fieldScore({early,late});
   // Weight individual contributions by the time the team spends in each phase.
   const contributions=rates.map(r=>overall ? overall*(r.early/early+r.late/late)/2 : 0);
   const rewards=['pouch','bell'].map(k=>pool.find(g=>g.kind===k)).filter(Boolean);
-  return {items:chosen,field:true,overall,hitChance:simulation.normalHitChance(team.length),contributions,rewards};
+  return {items:chosen,field:true,overall,hitChance:simulation.normalHitChance(team.length),contributions,rewards,
+    clearTimes:fieldClearTimes(units,rules,simulation)};
 }
 
 async function recommendOwnedParty(items, options) {
@@ -193,15 +237,18 @@ async function recommendOwnedParty(items, options) {
   const damage=unit=>(unit.character==='tsukuyomi'?3:1)*unit.power/rules.stageAttackPeriod(unit);
   const combatScore = party => party.reduce((sum, unit) => sum+damage(unit), 0);
   const inventory=collectionInventory(items,options.spares,rules);
+  const {required,used:fixedSlots,message}=requiredStageSlots(inventory.roster,size,slotCost,sevenMonsters);
+  if(message)return {message};
   const equip=team=>inventory.spares.length?rules.gear.allocate(team,inventory.spares,resolve(team),damage):team;
   const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak, JSON.stringify(item.gear || [])].join('/');
   const counts = new Map();
   const roster = inventory.roster.filter(item => {
+    if (item.mustStage) return false;
     if (sevenMonsters && slotCost(item) !== 1) return false;
     const key = compactKey(item);
     const quantity = (counts.get(key) || 0) + 1;
     counts.set(key, quantity);
-    return quantity * slotCost(item) <= size;
+    return quantity * slotCost(item) <= size - fixedSlots;
   }).map(item => ({
     item, key: compactKey(item), score: combatScore(resolve([item])),
   })).sort((a, b) => b.score - a.score || a.key.localeCompare(b.key));
@@ -217,7 +264,7 @@ async function recommendOwnedParty(items, options) {
   // Each pass reads only smaller states from before this copy was considered.
   const width = 12;
   const frontier = Array.from({ length: size + 1 }, () => new Map());
-  frontier[0].set('', { items: [], key: '', score: 0 });
+  frontier[fixedSlots].set('', { items: required, key: '', score: 0 });
   for (const { item, key } of roster) {
     const cost = slotCost(item);
     for (let used = size - cost; used >= 0; used--) {
@@ -275,5 +322,5 @@ async function recommendOwnedParty(items, options) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty };
+  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty, fieldClearTimes };
 }

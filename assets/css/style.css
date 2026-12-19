@@ -103,7 +103,8 @@ input:focus, select:focus { outline: 2px solid #75a7e3; outline-offset: 1px; }
   background: white; border: 1px solid #b9c8d7; border-radius: 7px; box-shadow: 0 4px 12px #172f491c;
 }
 .catalog-menu.above { top: auto; bottom: calc(100% + 3px); }
-.catalog-menu [role="option"] { padding: 7px 9px; cursor: pointer; overflow-wrap: anywhere; }
+.catalog-menu [role="option"] { display:flex; align-items:center; gap:7px; padding:5px 7px; cursor:pointer; overflow-wrap:anywhere; }
+.catalog-menu img { flex:none; object-fit:contain; border-radius:5px; background:#fff; pointer-events:none; }
 .catalog-menu [role="option"]:hover { background: #f1f6fc; }
 .catalog-menu [aria-selected="true"] { background: #deebfa; color: #154f84; }
 .catalog-help { margin: 8px 0 0; }

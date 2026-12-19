@@ -2,6 +2,7 @@
 function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEntry) {
   'use strict';
   const selector = 'input[data-role="catalog"]';
+  const icons = new URL('../../icon/', document.querySelector('script[src*="catalog-picker.js"]').src);
   let input = null, list = null, entries = [], cursor = -1;
   const normalized = value => String(value ?? '').normalize('NFKC').trim().toLowerCase();
 
@@ -58,7 +59,13 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
       option.setAttribute('role','option');
       option.setAttribute('aria-selected','false');
       option.dataset.option = i;
-      option.textContent = label(entry);
+      const icon = document.createElement('img');
+      icon.width = icon.height = 32;
+      icon.alt = '';
+      icon.loading = 'lazy';
+      icon.src = new URL(entry.id+'.png?v=2.7.6',icons).href;
+      icon.onerror = () => icon.remove();
+      option.append(icon, label(entry));
       list.append(option);
     });
     field.parentElement.append(list);
@@ -84,7 +91,7 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
     if (field.matches(selector)) {
       if (field===input) close(); else open(field,false);
     } else if (list && field.closest('[role="option"]')?.parentElement===list) {
-      commit(input,entries[Number(field.dataset.option)]);
+      commit(input,entries[Number(field.closest('[role="option"]').dataset.option)]);
       close();
     }
   });

@@ -5,9 +5,17 @@ const moncolleGear = (() => {
     arm:   { ja:'力の腕輪', en:'Power bracelet', base:5, step:2, scale:1, book:'力の書' },
     heart: { ja:'生命のお守り', en:'Life charm', base:4, step:2, scale:1, book:'生命の書' },
     shield:{ ja:'守護の盾', en:'Guardian shield', base:2, step:2, scale:1, book:'守護の書' },
-    pouch: { ja:'狩人のポーチ', en:'Hunter pouch', base:10, step:4, scale:10, book:'狩人の書' },
+    pouch: { ja:'狩人のポーチ', en:'Hunter pouch', base:10, step:4, scale:10, book:'狩猟の書' },
     bell:  { ja:'宝探しの鈴', en:'Treasure bell', base:105, step:2, scale:100, book:'宝探しの書' },
   };
+  // https://portal.monstercollection.chatgpt.site/#field
+  const fieldBosses = [
+    {kind:'heart', id:'n20', name:'ウィズロ', en:'Wizlo', hp:1800000},
+    {kind:'pouch', id:'n42', name:'オウリス', en:'Owlice', hp:2500000},
+    {kind:'arm', id:'n50', name:'マグロン', en:'Magron', hp:3200000},
+    {kind:'shield', id:'n73', name:'イーゴルン', en:'Aegorn', hp:8400000},
+    {kind:'bell', id:'n80', name:'アンブリクス', en:'Umbryx', hp:16800000},
+  ];
   function remaining(kind, ticks) {
     const {base, step} = types[kind];
     const points = (ticks - base) / step;
@@ -67,13 +75,25 @@ const moncolleGear = (() => {
     }
     return tail/total;
   }
-  // Compute each displayed reward separately, without assuming independence across items.
+  function killsForGoal(goal, rate, confidence=.9, cap=9999) {
+    if(atLeast(cap,goal,rate)<confidence)return null;
+    let lo=goal, hi=cap;
+    while(lo<hi){
+      const mid=Math.floor((lo+hi)/2);
+      if(atLeast(mid,goal,rate)>=confidence)hi=mid;
+      else lo=mid+1;
+    }
+    return lo;
+  }
+  // Book grades are mutually exclusive. Gear is rolled separately.
   function field(party, kills, goal=1) {
     const buffs=party.map(c=>effects(c.gear));
     const food=Math.max(0,...buffs.map(b=>b.food));
     const drop=Math.max(1,...buffs.map(b=>b.drop));
     const rates=[.125,.30,.20,.05].map(base=>Math.min(1,base*drop));
-    return {food,drop,rates,chances:rates.map(rate=>atLeast(kills,goal,rate)),extra:food*kills};
+    const bookRate=Math.min(1,.55*drop);
+    return {food,drop,rates,chances:rates.map(rate=>atLeast(kills,goal,rate)),extra:food*kills,
+      bookRate,bookChance:atLeast(kills,goal,bookRate)};
   }
   const combatKinds=['arm','heart','shield'];
   function combat(list){
@@ -171,6 +191,6 @@ const moncolleGear = (() => {
     }
     return items.map((item,i)=>sets[i].length?{...item,gear:sets[i]}:item);
   }
-  return {types,remaining,normalize,effects,field,atLeast,plan,best,combat,combatKinds,inventoryCopies,inventory,allocate};
+  return {types,remaining,normalize,effects,field,fieldBosses,killsForGoal,atLeast,plan,best,combat,combatKinds,inventoryCopies,inventory,allocate};
 })();
 if (typeof module==='object' && module.exports) module.exports=moncolleGear;

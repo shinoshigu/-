@@ -54,3 +54,8 @@ details>summary { cursor:pointer; }
   .boss-summary .stat { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; gap:10px; }
   .boss-summary .stat .value { font-size:1.25rem; }
 }
+.raid-clock { display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:12px; background:#eff6fd; border-radius:10px; margin-top:12px; }
+.raid-clock img { object-fit:contain; background:white; border-radius:8px; }
+.raid-clock div:first-of-type { flex:1 1 180px; }
+#raid-hours { font-size:.81rem; color:#405e7e; margin-top:4px; }
+#use-raid { font-size:.85rem; color:#175aa6; }

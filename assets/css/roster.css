@@ -79,12 +79,12 @@
   place-items: center;
   position: relative;
   width: min(100%, 68px);
-  aspect-ratio: 261 / 286;
+  aspect-ratio: 1;
   border-radius: 7px;
   background: #edf3fc;
   color: #33587e;
 }
-.roster-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.roster-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; border-radius:inherit; background:white; }
 .roster-icon-fallback { font-weight: 700; }
 .roster-card-name { font-size: .76rem; line-height: 1.25; overflow-wrap: anywhere; }
 .roster-count {
@@ -100,6 +100,25 @@
   font-weight: 750;
 }
 .roster-copy { min-width: 0; padding: 4px 2px; }
+.roster-copy-header, .roster-fixed-bar:not([hidden]) {
+  display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 4px;
+}
+.roster-must, .roster-fixed-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 7px; border-radius: 6px; font-size: .77rem; font-weight: 700;
+}
+.roster-must { cursor: pointer; min-height: 32px; background: #edf2f9; color: #354e6b; }
+.roster-must input[type="checkbox"] {
+  width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0;
+  cursor: pointer; accent-color: #096451;
+}
+.roster-must:has(:checked), .roster-fixed-badge, .roster-fixed-bar {
+  background: #dcf6ee; color: #075c4b;
+}
+.roster-fixed-bar { margin-top: 12px; padding: 8px 12px; border-radius: 8px; font-size: .88rem; }
+.roster-fixed-bar button { padding: 6px 10px; font-size: .8rem; }
+#roster-status.roster-warning { color: #a43518; font-weight: 650; }
+@media (pointer: coarse) { .roster-must { min-height: 44px; } }
 .roster-copy-number { color: #516780; font-size: .78rem; font-weight: 650; }
 .roster-copy-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 4px; gap: 6px; }
 .roster-copy-fields .field { display: grid; gap: 3px; }
@@ -136,6 +155,20 @@
 #roster-result { background: #eff6fd; padding: 14px; border-radius: 9px; margin: 10px 0 16px; }
 .reward-gear{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0 14px;color:#465b72;font-size:.83rem}
 .field-score{font-size:.76rem;color:#0a6e60}
+.field-times { margin: 16px 0; }
+.field-targets { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr)); gap:8px; }
+.field-targets a { display:grid; justify-items:center; align-content:start; gap:4px; padding:10px 4px; background:white; color:#18385b; border:1px solid #c7daee; border-radius:9px; text-decoration:none; font-size:.82rem; }
+.field-targets a:hover,.field-targets a:focus-visible { border-color:#175aa6; }
+.field-portraits { display:flex; gap:6px; align-items:center; }
+.field-portraits .roster-icon { width:54px; }
+.field-targets .gear-picture { width:32px; height:32px; border-radius:6px; }
+@media(max-width:600px){
+  .field-targets { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .field-targets a:last-child { grid-column:1/-1; }
+}
+.field-targets b { color:#076752; font-size:1rem; }
+.field-targets span,.field-times .muted { font-size:.76rem; }
+.field-link { color:#175aa6; text-decoration:underline; }
 #roster-summary { margin: 6px 0; }
 .roster-result-cards {
   display: flex;

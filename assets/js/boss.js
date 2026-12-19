@@ -40,6 +40,20 @@
   function hpKey(i){return `${state.players}:${i}`;}
   function hpValue(i){return bossSettings().overrides[hpKey(i)] ?? bossProfile().difficulties[i].hp[state.players-1];}
   function title(d){return en()?d.en:d.name;}
+  function renderRaid(){
+    const now=Date.now(), {start,boss}=M.nextRaid(now);
+    const stamp=new Intl.DateTimeFormat(en()?'en-GB':'ja-JP',{
+      timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',weekday:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'
+    }).format(start);
+    const minutes=Math.ceil((start-now)/60000);
+    $('next-raid').textContent=tr('次の降臨 ','Next raid ')+stamp+' JST · '+title(M.bosses[boss])+tr('（あと'+minutes+'分）',' (in '+minutes+' min)');
+    $('raid-hours').textContent=tr('毎日 ','Daily ')+M.raidHours.map(h=>String(h).padStart(2,'0')+':00').join(' / ')+' JST';
+    const img=$('raid-portrait');
+    if(img.dataset.boss!==boss){
+      img.dataset.boss=boss;
+      img.src='../icon/'+boss+'.png?v=2.7.6';
+    }
+  }
   function renderHp(){
     $('hp-fields').innerHTML=bossProfile().difficulties.map((d,i)=>`<div class="field"><label for="boss-hp-${i}">${esc(title(d))} HP</label><input id="boss-hp-${i}" data-hp="${i}" type="number" min="1" step="1" value="${hpValue(i) ?? ''}"></div>`).join('');
   }
@@ -368,7 +382,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.7.4';
+    let url='../assets/js/boss-battle.js?v=2.7.6';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -683,6 +697,16 @@ function update() {
     $('reset-hp').addEventListener('click',()=>{for(let i=0;i<M.difficulties.length;i++)delete bossSettings().overrides[hpKey(i)];renderHp();update();});
     localize();
     initializeBossRoster();
+    renderRaid();
+    setInterval(renderRaid,15000);
+    window.addEventListener('moncolle-language',renderRaid);
+    document.addEventListener('visibilitychange',renderRaid);
+    $('use-raid').onclick=()=>{
+      const select=$('raid-boss');
+      select.value=M.nextRaid().boss;
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+      select.focus();
+    };
     syncPartyMode();
     window.addEventListener('moncolle-language',localize);
     $('startup-status').hidden=true;

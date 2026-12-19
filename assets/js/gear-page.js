@@ -11,6 +11,8 @@
   let saved={};
   try {saved=JSON.parse(localStorage.getItem(key))||{};}catch{}
   let item=normalize([saved.item])[0]||{kind:'arm',ticks:5,left:7};
+  const linked=new URLSearchParams(location.search).get('field');
+  let lootKind=[linked,saved.lootKind,item.kind].find(k=>Object.hasOwn(types,k));
   if(item.left==null)item.left=remaining(item.kind,item.ticks)[0];
   const stocks={};
   for(const kind of Object.keys(types)){
@@ -24,15 +26,15 @@
   let target=Number.isInteger(saved.target)?saved.target:0;
   const value=ticks=>item.kind==='shield'?fmt(ticks)+'%':gearUI.value(item.kind,ticks);
   const save=()=>{
-    try {localStorage.setItem(key,JSON.stringify({item,counts,target,stocks,automatic,aim:$('aim').checked,unlimited:$('unlimited').checked,pouch:$('pouch').value,bell:$('bell').value,kills:$('loot-kills').value,lootGoal:$('loot-goal').value}));}catch{}
+    try {localStorage.setItem(key,JSON.stringify({item,counts,target,stocks,automatic,aim:$('aim').checked,unlimited:$('unlimited').checked,pouch:$('pouch').value,bell:$('bell').value,kills:$('loot-kills').value,lootGoal:$('loot-goal').value,lootKind}));}catch{}
   };
   function loot(){
     const gear=['pouch','bell'].filter(k=>$(k).value).map(kind=>({kind,ticks:+$(kind).value}));
-    fieldPanel($('loot'),[{gear}],saved,save);
+    fieldPanel($('loot'),[{gear}],saved,save,lootKind);
     $('loot').querySelector('details').open=true;
   }
   function render(){
-    set('intro','ゲーム内の効果と残り回数を選び、強化の書の使い方を比較できます。失敗しても1回消費します。','Compare upgrade books using your current gear stats. A failed attempt also uses one of the seven attempts.');
+    set('intro','強化は装備1個につき7回まで。失敗しても残り回数が1回減り、書を1冊消費します。','Each item has seven attempts. Even failure uses one attempt and one book.');
     set('tries','残り強化回数','Attempts left');
     set('goal','目標値以上になる確率を優先','Prioritize reaching a target');
     set('unlimited-label','所持数の制限なし','Unlimited books');
@@ -43,6 +45,11 @@
     set('clear','使用回数をクリア','Clear attempts');
     set('outcome-title','強化後の効果と確率','Outcome probabilities');
     set('loot-title','中ボス報酬','Field boss rewards');
+    const select=$('loot-boss');
+    set('loot-boss-label','狙う中ボスと装備','Field boss and gear');
+    select.replaceChildren(...moncolleGear.fieldBosses.map(b=>new Option(tr(b.name,b.en)+' · '+name(b.kind),b.kind)));
+    select.value=lootKind;
+    select.onchange=()=>{lootKind=select.value;loot();save();};
     $('kinds').replaceChildren();
     for(const k of Object.keys(types)){
       const b=document.createElement('button');
@@ -50,8 +57,9 @@
       b.append(gearUI.picture(k),name(k));
       b.setAttribute('aria-pressed',String(item.kind===k));
       b.onclick=()=>{
-        if(item.kind===k)return;
+        if(item.kind===k){lootKind=k;select.value=k;loot();save();return;}
         item={kind:k,ticks:types[k].base,left:7};
+        lootKind=k;
         automatic=true;target=0;render();
       };
       $('kinds').append(b);
@@ -79,7 +87,7 @@
     $('target').value=target;
     $('target').disabled=!left;
     $('target').hidden=!$('aim').checked;
-    const scope=kind==='bell'?tr('鈴の上昇量は倍率に加算すると仮定します。','Bell upgrades are assumed additive.'):
+    const scope=kind==='bell'?tr('鈴は未強化で1.05倍、最大で1.47倍です。','The bell ranges from ×1.05 to ×1.47.'):
       kind==='pouch'?tr('追加エサは端数処理前の値です。','Extra food before rounding.'):
       tr('表示値には初期効果を含みます。','Includes the base effect.');
     $('scope').textContent=scope+tr(' 失敗回数は効果から判別できないため、残り回数はゲーム画面に合わせてください。',' Check attempts left in game because the effect does not reveal past failures.');
@@ -147,7 +155,7 @@
     $('use-best').onclick=()=>{automatic=true;update();};
     const method=aim?tr('目標に届く確率が同じなら、期待値が高い配分を選びます。','Ties favor higher expected values. '):
       tr('平均上昇量が大きい順に、60% → 100% → 20%の書を使います。','Average gains are highest for 60% books, then 100%, then 20%. ');
-    $('assume').textContent=method+tr('各試行は独立とし、1回につき書を1冊使う前提で計算します。','Assumes independent attempts and one book per attempt.');
+    $('assume').textContent=method+tr('各試行は独立と仮定します。','Assumes independent attempts.');
     $('outcomes').replaceChildren();
     for(const [v,p] of r.outcomes){
       const line=document.createElement('div');

@@ -10,6 +10,15 @@ const copies=(catalogId,n,extra={})=>Array.from({length:n},()=>({catalogId,categ
 const both=[...copies('tsukuyomi',3),...copies('typeZero',3)];
 const count=(r,id)=>r.items.filter(i=>i.catalogId===id).length;
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=expected*1e-12);
+test('中ボス5体の画像・HPとNo.80通常Lv1の攻撃タイミング',()=>{
+  const rows=pick([{catalogId:'n80',level:1}]).clearTimes;
+  for(const row of rows)assert.equal(rules.CATALOG_BY_ID[row.id].name,row.name);
+  assert.deepEqual(rows.map(b=>b.hp),[1800000,2500000,3200000,8400000,16800000]);
+  assert.deepEqual(rows.map(b=>b.seconds),[0,0,0,1,3]);
+  const boosted=pick([{catalogId:'n80',level:1}],{spares:[{kind:'arm',ticks:5,qty:1}]});
+  assert.equal(boosted.clearTimes.at(-1).seconds,2);
+  assert.ok(pick([{catalogId:'n01',level:1}]).clearTimes.every(b=>b.seconds===null));
+});
 
 test('中ボス総合では人数ごとの命中率を両方のHP帯に適用する',()=>{
   const result=pick(both);
