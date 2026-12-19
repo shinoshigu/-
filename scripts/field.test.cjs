@@ -3,59 +3,102 @@ const assert=require('node:assert/strict');
 const rules=require('../assets/js/characters.js')(require('../assets/data/characters.json'));
 const {stageSlotCost:slotCost}=require('../assets/js/stage.js');
 const {recommendFieldParty}=require('../assets/js/roster-model.js');
-const pick=(items,options={})=>recommendFieldParty(items,{rules,size:7,slotCost,...options});
-const copies=(catalogId,n,extra={})=>Array.from({length:n},()=>({catalogId,level:150,...extra}));
+const createSimulation=require('../assets/js/simulation.js');
+const simulation=createSimulation(rules);
+const pick=(items,options={})=>recommendFieldParty(items,{rules,simulation,size:7,slotCost,...options});
+const copies=(catalogId,n,extra={})=>Array.from({length:n},()=>({catalogId,category:rules.CATALOG_BY_ID[catalogId].category,level:150,...extra}));
 const both=[...copies('tsukuyomi',3),...copies('typeZero',3)];
 const count=(r,id)=>r.items.filter(i=>i.catalogId===id).length;
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=expected*1e-12);
 
-test('中ボスでは初撃と3秒でツクヨミとゼロの最適な組み合わせが変わる',()=>{
-  const initial=pick(both,{seconds:0}), short=pick(both), long=pick(both,{seconds:6});
-  assert.equal(count(initial,'tsukuyomi'),2);
-  assert.equal(count(initial,'typeZero'),3);
-  assert.equal(count(short,'tsukuyomi'),3);
-  assert.equal(count(short,'typeZero'),1);
-  assert.ok(initial.first>short.first && initial.burst<short.burst);
-  near(short.six,short.burst*2);
-  near(long.six,long.contributions.reduce((sum,d)=>sum+d,0));
-  near(pick(copies('typeZero',1)).burst,pick(copies('typeZero',1)).first);
+test('中ボス総合では人数ごとの命中率を両方のHP帯に適用する',()=>{
+  const result=pick(both);
+  assert.equal(result.hitChance,simulation.normalHitChance(4));
+  const accurate=pick(both,{simulation:createSimulation(rules,100)});
+  near(result.overall,accurate.overall*result.hitChance);
+  near(result.contributions.reduce((s,v)=>s+v,0),result.overall);
 });
 
-test('中ボスでは変異と攻撃間隔を反映し、7体指定で2枠キャラを除く',()=>{
+test('初撃・3秒・6秒のレートを平均し、前後半で同じHPを削る',()=>{
+  const tsuku=copies('tsukuyomi',1);
+  const power=rules.resolveParty(tsuku)[0].power;
+  const early=power*(1+2/3+4/6)/3;
+  near(pick(tsuku).overall,2/(1/early+1/(3*early)));
+  const zero=copies('typeZero',1);
+  near(pick(zero).overall,rules.resolveParty(zero)[0].power*(1+1/3+2/6)/3);
+});
+
+test('JKは最初の命中時だけ2倍になり、ミスでは消費しない',()=>{
+  const jk=rules.resolveParty(copies('jk',1))[0];
+  const p=simulation.normalHitChance(7);
+  near(simulation.stageOpeningDamage(jk,0,7),jk.power*2*p);
+  near(simulation.stageOpeningDamage(jk,3,7),jk.power*(2*p+1-(1-p)**2));
+});
+
+test('中ボスの総合火力でツクヨミ3体とゼロ1体を選ぶ',()=>{
+  const best=pick(both);
+  assert.equal(count(best,'tsukuyomi'),3);
+  assert.equal(count(best,'typeZero'),1);
+  assert.ok(best.overall>pick(both.slice(1)).overall);
+  assert.deepEqual(pick(both,{seconds:0,halfHp:true}),best);
+});
+
+test('変異と2枠制限を考慮し、7体指定では1枠のキャラだけを選ぶ',()=>{
   const roster=[...both,...copies('n80',7,{mutation:'rainbow'})];
   const best=pick(roster);
-  assert.equal(count(best,'n80'),7);
-  near(best.burst,3*best.first);
+  assert.equal(count(best,'tsukuyomi'),2);
+  assert.equal(count(best,'n80'),3);
   assert.ok(pick(both,{sevenMonsters:true}).message);
-  const seven=pick([...both,...copies('n01',4)],{sevenMonsters:true});
+  const seven=pick(roster,{sevenMonsters:true});
   assert.equal(seven.items.length,7);
   assert.equal(count(seven,'tsukuyomi'),0);
 });
 
-test('中ボスの腕輪は固定分と手持ちを区別し、ポーチと鈴は種類ごとの最大値を別表示する',()=>{
-  const team=[...copies('tsukuyomi',1,{gear:[{kind:'arm',ticks:5}]}),...copies('typeZero',2)];
-  const spares=[{kind:'arm',ticks:47,qty:1},{kind:'pouch',ticks:10,qty:2},
-    {kind:'bell',ticks:105,qty:1},{kind:'bell',ticks:111,qty:2}];
-  const result=pick(team,{spares});
-  assert.deepEqual(result.rewards.map(g=>g.ticks),[10,111]);
-  assert.deepEqual(result.items.flatMap(i=>i.gear||[]).map(g=>g.ticks),[5,47]);
-  near(result.burst,pick(team).burst+.47*pick(copies('typeZero',1)).burst);
+test('旧固定装備は共有の手持ちへ戻し、未選出キャラからも再配分する',()=>{
+  const team=[...copies('n01',1,{gear:[{kind:'arm',ticks:47}]}),...copies('typeZero',1)];
+  const spares=[{kind:'arm',ticks:5,qty:1},{kind:'bell',ticks:111,qty:1}];
+  const result=pick(team,{spares,size:1});
+  assert.equal(result.items[0].catalogId,'typeZero');
+  assert.deepEqual(result.items[0].gear,[{kind:'arm',ticks:47}]);
+  assert.equal(result.rewards[0].ticks,111);
   assert.equal(team[1].gear,undefined);
-  assert.equal(pick(team,{spares:spares.slice(1)}).burst,pick(team).burst);
+  assert.equal(spares.length,2);
+  const {collectionInventory}=require('../assets/js/roster-model.js');
+  const migrated=collectionInventory(team,spares,rules);
+  assert.equal(migrated.spares.length,3);
+  assert.ok(migrated.roster.every(item=>!item.gear));
+  assert.deepEqual(collectionInventory(migrated.roster,migrated.spares,rules).spares,migrated.spares);
 });
 
-test('腕輪の在庫に応じて選ぶキャラを変え、固定装備を上書きしない',()=>{
-  const team=[...copies('typeZero',1,{gear:[{kind:'arm',ticks:5}]}),...copies('typeZero',1,{level:140})];
-  assert.equal(pick(team,{size:1}).items[0].level,150);
-  const withGear=pick(team,{size:1,spares:[{kind:'arm',ticks:47,qty:1}]});
-  assert.equal(withGear.items[0].level,140);
-  assert.equal(withGear.items[0].gear[0].ticks,47);
+test('手持ち装備を使い切る範囲で総合火力を最大にする',()=>{
+  const team=[...both,...copies('n80',2,{mutation:'rainbow'})];
+  const spares=[{kind:'arm',ticks:47,qty:1},{kind:'arm',ticks:13,qty:1},{kind:'shield',ticks:2,qty:2}];
+  const best=pick(team,{spares});
+  let max=0;
+  // Independent exhaustive check over all subsets and both bracelet assignments.
+  for(let mask=1;mask<(1<<team.length);mask++){
+    const selected=team.filter((item,i)=>mask&(1<<i));
+    if(selected.reduce((s,c)=>s+slotCost(c),0)>7)continue;
+    const units=rules.resolveParty(selected);
+    for(let a=0;a<units.length;a++)for(let b=-1;b<units.length;b++){
+      if(a===b)continue;
+      const rates=[false,true].map(low=>units.reduce((s,u,i)=>{
+        const hit=t=>simulation.stageOpeningDamage(u,t,units.length,low);
+        return s+(hit(0)+hit(3)/3+hit(6)/6)/3*(i===a?1.47:i===b?1.13:1);
+      },0));
+      max=Math.max(max,2/(1/rates[0]+1/rates[1]));
+    }
+  }
+  near(best.overall,max);
+  const gear=best.items.flatMap(i=>i.gear||[]);
+  assert.deepEqual(gear.filter(g=>g.kind==='arm').map(g=>g.ticks).sort(),[13,47]);
+  assert.equal(gear.filter(g=>g.kind==='shield').length,2);
 });
 
-test('ミコンとポンジャの真の力はペアの数だけ反映する',()=>{
-  const result=pick([...copies('mikon',1,{level:1}),...copies('mikon',1),...copies('ponja',1)]);
-  const units=rules.resolveParty(result.items);
-  assert.equal(units.filter(u=>u.truePair).length,2);
-  assert.equal(result.items.find(i=>i.catalogId==='mikon').level,150);
-  near(result.burst,units.reduce((sum,u)=>sum+u.power*2,0));
+test('ミコンとポンジャはペアだけ強化し、ポーチと鈴を火力から除外する',()=>{
+  const team=[...copies('mikon',1),...copies('ponja',1)];
+  const result=pick(team,{spares:[{kind:'bell',ticks:105,qty:1},{kind:'bell',ticks:109,qty:1},{kind:'pouch',ticks:10,qty:2}]});
+  assert.equal(rules.resolveParty(result.items).filter(u=>u.truePair).length,2);
+  assert.deepEqual(result.rewards.map(g=>g.ticks),[10,109]);
+  near(result.overall,pick(team).overall);
 });

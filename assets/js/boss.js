@@ -368,7 +368,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.7.3';
+    let url='../assets/js/boss-battle.js?v=2.7.4';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -381,8 +381,8 @@ function startForecast(job,key) {
 }
 
 function initializeBossRoster() {
-  const storage = ownedRosterStorage(rules);
   const personal=spareGearStorage(rules);
+  const storage = ownedRosterStorage(rules,personal);
   const spares={
     get:()=>activeTeam===0?personal.get():state.allyGear[activeTeam-1],
     set(rows){
@@ -413,8 +413,7 @@ function initializeBossRoster() {
       const { roster: imported, spareGear } = JSON.parse(await file.text());
       if (!Array.isArray(imported)) throw Error('Invalid roster');
       
-      if(Array.isArray(spareGear))personal.set(spareGear);
-      ownRoster = storage.set(imported);
+      ownRoster = storage.set(imported,spareGear);
       if (activeTeam===0) refreshRoster();
       $('roster-import-status').textContent = tr('手持ちを読み込みました。', 'Collection imported.');
     } catch {
@@ -548,8 +547,10 @@ function update() {
         const legacy=old.settingsVersion == null;
         for (let i=0;i<3;i++) {
           if (Array.isArray(old.allies?.[i]) && old.allies[i].length===3) state.allies[i]=old.allies[i].map(normalize);
-          state.allyGear[i]=rules.gear.inventoryCopies(old.allyGear?.[i]);
-          state.allyRosters[i]=normalizeOwnedRoster(old.allyRosters?.[i],rules);
+          const available=rules.gear.inventoryCopies(old.allyGear?.[i]);
+          const team=collectionInventory(old.allyRosters?.[i],available,rules);
+          state.allyGear[i]=team.spares;
+          state.allyRosters[i]=team.roster;
         }
         if (Number.isInteger(old.target)&&old.target>=1&&old.target<=100) state.target=old.target;
         if ([100,500,1000,3000].includes(old.trials)) state.trials=old.trials;

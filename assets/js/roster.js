@@ -5,7 +5,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   const catalog = $('roster-catalog-grid');
   const category = $('roster-category');
   const search = $('roster-search');
-  const rosterVersion='2.7.3';
+  const rosterVersion='2.7.4';
   const goal = $('roster-goal');
   const button = $('roster-recommend');
   const status = $('roster-status');
@@ -135,14 +135,6 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       fields.append(field);
     }
     row.append(fields);
-    gearUI.strip(row,item,plainName(entry)+' · '+t('{0}体目',number),gear=>{
-      const items=[...store.get()];
-      if(items[index]?.catalogId!==item.catalogId)return;
-      items[index]={...items[index],gear};
-      store.set(items);
-      invalidate();
-      renderOwned();
-    },true);
     return row;
   }
 
@@ -155,7 +147,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const saved=store.spares.get();
     const groups=Object.fromEntries(Object.keys(types).map(k=>[k,saved.filter(g=>g.kind===k)]));
     const title=element('h3');
-    const hint=element('p','gear-hint',tr('装備ごとに所持数を決めて、1個ずつ効果を入力します。キャラに固定した装備は除いてください。','Set the quantity for each type, then enter the effect of each copy. Exclude gear fixed to a monster.'));
+    const hint=element('p','gear-hint',tr('装備ごとに所持数を決めて、1個ずつ効果を入力します。おすすめ編成に自動で割り当てます。','Set the quantity for each type, then enter the effect of each copy. Gear is assigned automatically to the recommended party.'));
     const cards=element('div','equipment-gallery');
     const list=element('div','spare-list');
     function updateTitle(){
@@ -328,9 +320,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       ].filter(Boolean).join(' · ');
       card.append(icon(entry), element('strong', '', plainName(entry)), element('span', 'muted', traits));
       if(recommendation.field){
-        const seconds=recommendation.seconds;
-        const period=seconds?seconds+gearUI.tr('秒',' s'):gearUI.tr('初撃','Hit');
-        card.append(element('strong','field-score',period+' '+rules.formatStat(recommendation.contributions[i])));
+        card.append(element('strong','field-score',gearUI.tr('貢献 ','Share ')+rules.formatStat(recommendation.contributions[i])));
       }
       for(const g of item.gear||[]){
         const badge=element('span','result-gear');
@@ -349,7 +339,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     const catalogId = card.dataset.catalogId;
     const items = store.get();
     const previous = items.findLast(item => item.catalogId === catalogId);
-    store.set([...items, { ...previous, catalogId, gear:[] }]);
+    store.set([...items, { ...previous, catalogId }]);
     renderOwned();
     renderCatalogCounts();
     invalidate();
@@ -424,9 +414,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   function updateMode(){
     if(!store.fieldBoss)return;
     const field=goal.value==='field';
-    $('burst-controls').hidden=!field;
-    $('burst-hp-controls').hidden=!field;
-    $('burst-guide').hidden=!field;
+    $('field-guide').hidden=!field;
     $('stage-guide').hidden=field;
   }
   goal.addEventListener('change',()=>{updateMode();invalidate();});

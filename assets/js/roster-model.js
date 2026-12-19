@@ -33,21 +33,45 @@ function spareGearStorage(rules){
 }
 const ownedRosterKey = 'moncolle-owned-roster-v27';
 
-function ownedRosterStorage(rules) {
+// Legacy collections kept equipped copies outside the shared inventory.
+function collectionInventory(items, spares, rules) {
+  const roster=normalizeOwnedRoster(items,rules);
+  const released=[];
+  for(const item of roster){
+    for(const gear of item.gear||[])released.push({...gear,qty:1});
+    delete item.gear;
+  }
+  return {roster,spares:[...(spares||[]),...released],migrated:released.length>0};
+}
+
+function ownedRosterStorage(rules, inventory) {
+  function persist(roster){
+    try { localStorage.setItem(ownedRosterKey, JSON.stringify(roster)); } catch {}
+    return roster;
+  }
   return {
     get(fallback = []) {
+      let items=fallback;
       try {
         const saved = JSON.parse(localStorage.getItem(ownedRosterKey) ?? localStorage.getItem('moncolle-owned-roster-v1'));
-        if (Array.isArray(saved)) return normalizeOwnedRoster(saved, rules);
-        const legacy = JSON.parse(localStorage.getItem('stage-calculator-v19'));
-        if (Array.isArray(legacy?.roster)) return normalizeOwnedRoster(legacy.roster, rules);
+        if (Array.isArray(saved)) items=saved;
+        else {
+          const legacy = JSON.parse(localStorage.getItem('stage-calculator-v19'));
+          if (Array.isArray(legacy?.roster)) items=legacy.roster;
+        }
       } catch {}
-      return fallback;
+      const next=collectionInventory(items,inventory.get(),rules);
+      if(next.migrated){
+        inventory.set(next.spares);
+        persist(next.roster);
+      }
+      return next.roster;
     },
-    set(items) {
-      const roster = normalizeOwnedRoster(items, rules);
-      try { localStorage.setItem(ownedRosterKey, JSON.stringify(roster)); } catch {}
-      return roster;
+    set(items, importedGear) {
+      const rows=Array.isArray(importedGear)?importedGear:inventory.get();
+      const next=collectionInventory(items,rows,rules);
+      if(Array.isArray(importedGear)||next.migrated)inventory.set(next.spares);
+      return persist(next.roster);
     },
   };
 }
@@ -64,13 +88,36 @@ function packOwnedParty(items, size, slotCost) {
   return slots;
 }
 
-function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[],seconds=3,halfHp=false}){
-  const windowSeconds=[0,3,6].includes(seconds)?seconds:3;
-  const roster=normalizeOwnedRoster(items,rules).filter(i=>!sevenMonsters || slotCost(i)===1);
-  const pool=rules.gear.inventory(spares,true);
+// The opening hit is the first one-second window. Average rates, not
+// cumulative damage, so longer windows do not get extra weight.
+function fieldRates(unit,simulation,count){
+  const rate=low=>(simulation.stageOpeningDamage(unit,0,count,low)
+    + simulation.stageOpeningDamage(unit,3,count,low)/3
+    + simulation.stageOpeningDamage(unit,6,count,low)/6)/3;
+  return {early:rate(false),late:rate(true)};
+}
+
+// Each phase accounts for half of the target's HP.
+function fieldScore({early,late}){
+  return early>0 && late>0 ? 2*early*late/(early+late) : 0;
+}
+
+// Keeping only the best partial harmonic mean can discard the optimum.
+// For the same slots, equipment and pairing state, keep all phase tradeoffs.
+function retainRates(states,key,option){
+  const list=states.get(key)||[];
+  if(list.some(s=>s.early>=option.early && s.late>=option.late))return;
+  const kept=list.filter(s=>s.early>option.early || s.late>option.late);
+  kept.push(option);
+  states.set(key,kept);
+}
+
+function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[]}){
+  const inventory=collectionInventory(items,spares,rules);
+  const roster=inventory.roster.filter(i=>!sevenMonsters || slotCost(i)===1);
+  const pool=rules.gear.inventory(inventory.spares,true);
   const arms=pool.filter(g=>g.kind==='arm').flatMap(g=>Array(Math.min(g.qty,size)).fill(g.ticks)).slice(0,size);
   const side=i=>i.catalogId==='mikon'?1:i.catalogId==='ponja'?-1:0;
-  const better=(a,b)=>!b || a.total>b.total || (a.total===b.total && a.first>b.first);
   const candidates=roster.sort((a,b)=>Math.abs(side(a))-Math.abs(side(b))).map(item=>{
     const sign=side(item);
     const variants=[{paired:false,unit:rules.resolveParty([item])[0]}];
@@ -79,61 +126,62 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
       const [unit]=rules.resolveParty([item,{...item,catalogId:other}]);
       variants.push({paired:true,unit});
     }
-    return {item,sign,variants,cost:slotCost(item),canWear:!item.gear?.some(g=>g.kind==='arm')};
+    return {item,sign,variants,cost:slotCost(item)};
   });
 
-  // Accuracy depends on monster count, not slots. Compare lineups separately
-  // for each possible count so the first successful JK hit is scored correctly.
-  const damage=(u,time,count)=>simulation.stageOpeningDamage(u,time,count,halfHp);
   let best;
   for(let count=sevenMonsters?size:1;count<=Math.min(size,roster.length);count++){
     const states=Array.from({length:count+1},()=>new Map());
-    states[0].set('start',{used:0,mask:0,balance:0,extra:0,total:0,first:0,choices:[]});
-    for(const {item,sign,variants,cost,canWear} of candidates){
+    states[0].set('start',[{used:0,mask:0,balance:0,extra:0,worn:0,early:0,late:0,choices:[]}]);
+    // All copies can wear one bracelet. Only the strongest count are useful.
+    const limit=Math.min(count,arms.length);
+    for(const {item,sign,variants,cost} of candidates){
       if(cost+count-1>size)continue;
-      const scores=variants.map(({paired,unit})=>({
-        paired,raw:damage(unit,windowSeconds,count),first:damage(unit,0,count)
-      }));
+      const scores=variants.map(({paired,unit})=>({paired,...fieldRates(unit,simulation,count)}));
       for(let n=count-1;n>=0;n--){
         const remaining=count-n-1;
-        for(const prev of states[n].values()){
+        for(const list of states[n].values())for(const prev of list){
           const used=prev.used+cost;
           if(used+remaining>size)continue;
-          for(const {paired,raw,first} of scores){
-            // Unpaired copies of Mikon and Ponja cannot coexist.
+          for(const {paired,early,late} of scores){
             if(sign && !paired && prev.extra===-sign)continue;
             const extra=sign && !paired?sign:prev.extra;
             const balance=prev.balance+(paired?sign:0);
             if(Math.abs(balance)>remaining)continue;
-            for(let j=-1;j<(canWear?arms.length:0);j++){
+            for(let j=-1;j<limit;j++){
+              if(j<0 && prev.worn+remaining<limit)continue;
               if(j>=0 && (prev.mask & (1<<j)))continue;
               if(j>0 && arms[j]===arms[j-1] && !(prev.mask & (1<<(j-1))))continue;
               const mask=j<0?prev.mask:prev.mask|(1<<j);
               const factor=j<0?1:(100+arms[j])/100;
-              const next={used,mask,balance,extra,total:prev.total+raw*factor,first:prev.first+first*factor};
               const key=used+'|'+mask+'|'+balance+'|'+extra;
-              const target=states[n+1];
-              if(!better(next,target.get(key)))continue;
-              next.choices=[...prev.choices,{item,paired}];
-              target.set(key,next);
+              retainRates(states[n+1],key,{
+                used,mask,balance,extra,worn:prev.worn+(j>=0?1:0),
+                early:prev.early+early*factor,late:prev.late+late*factor,
+                choices:[...prev.choices,{item,paired,arm:arms[j]}]
+              });
             }
           }
         }
       }
     }
-    for(const option of states[count].values()){
-      if(better(option,best))best=option;
+    for(const list of states[count].values())for(const option of list){
+      if(!best || fieldScore(option)>fieldScore(best))best=option;
     }
   }
   if(!best)return sevenMonsters?{message:'7体で編成するには、1枠のキャラが7体必要です。'}:null;
-  const team=best.choices.sort((a,b)=>Number(b.paired)-Number(a.paired)).map(c=>c.item);
-  const score=u=>damage(u,windowSeconds,team.length);
-  const chosen=rules.gear.allocate(team,pool,rules.resolveParty(team),score);
-  const units=rules.resolveParty(chosen);
-  const sum=duration=>units.reduce((s,u)=>s+damage(u,duration,team.length),0);
+  const team=best.choices.sort((a,b)=>Number(b.paired)-Number(a.paired))
+    .map(({item,arm})=>arm?{...item,gear:[{kind:'arm',ticks:arm}]}:item);
+  const defense=pool.filter(g=>g.kind==='heart'||g.kind==='shield');
+  const chosen=rules.gear.allocate(team,defense,rules.resolveParty(team),u=>u.power);
+  const rates=rules.resolveParty(chosen).map(u=>fieldRates(u,simulation,team.length));
+  const early=rates.reduce((sum,r)=>sum+r.early,0);
+  const late=rates.reduce((sum,r)=>sum+r.late,0);
+  const overall=fieldScore({early,late});
+  // Weight individual contributions by the time the team spends in each phase.
+  const contributions=rates.map(r=>overall ? overall*(r.early/early+r.late/late)/2 : 0);
   const rewards=['pouch','bell'].map(k=>pool.find(g=>g.kind===k)).filter(Boolean);
-  return {items:chosen,field:true,seconds:windowSeconds,first:sum(0),burst:sum(3),six:sum(6),
-    hitChance:simulation.normalHitChance(team.length),contributions:units.map(score),rewards};
+  return {items:chosen,field:true,overall,hitChance:simulation.normalHitChance(team.length),contributions,rewards};
 }
 
 async function recommendOwnedParty(items, options) {
@@ -144,10 +192,11 @@ async function recommendOwnedParty(items, options) {
   const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
   const damage=unit=>(unit.character==='tsukuyomi'?3:1)*unit.power/rules.stageAttackPeriod(unit);
   const combatScore = party => party.reduce((sum, unit) => sum+damage(unit), 0);
-  const equip=team=>options.spares?.length?rules.gear.allocate(team,options.spares,resolve(team),damage):team;
+  const inventory=collectionInventory(items,options.spares,rules);
+  const equip=team=>inventory.spares.length?rules.gear.allocate(team,inventory.spares,resolve(team),damage):team;
   const compactKey = item => [item.catalogId, item.mutation, item.level, item.limitBreak, JSON.stringify(item.gear || [])].join('/');
   const counts = new Map();
-  const roster = normalizeOwnedRoster(items, rules).filter(item => {
+  const roster = inventory.roster.filter(item => {
     if (sevenMonsters && slotCost(item) !== 1) return false;
     const key = compactKey(item);
     const quantity = (counts.get(key) || 0) + 1;
@@ -226,5 +275,5 @@ async function recommendOwnedParty(items, options) {
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty };
+  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty };
 }
