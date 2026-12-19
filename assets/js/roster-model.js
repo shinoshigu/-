@@ -92,10 +92,10 @@ function packOwnedParty(items, size, slotCost) {
 
 // The opening hit is the first one-second window. Average rates, not
 // cumulative damage, so longer windows do not get extra weight.
-function fieldRates(unit,simulation,count){
-  const rate=low=>(simulation.stageOpeningDamage(unit,0,count,low)
-    + simulation.stageOpeningDamage(unit,3,count,low)/3
-    + simulation.stageOpeningDamage(unit,6,count,low)/6)/3;
+function fieldRates(unit,simulation){
+  const rate=low=>(simulation.fieldOpeningDamage(unit,0,low)
+    + simulation.fieldOpeningDamage(unit,3,low)/3
+    + simulation.fieldOpeningDamage(unit,6,low)/6)/3;
   return {early:rate(false),late:rate(true)};
 }
 
@@ -138,7 +138,7 @@ function fieldClearTimes(units,rules,simulation){
   const heal=rules.CHARACTERS.lovril;
   return rules.gear.fieldBosses.map(boss=>{
     const team=active.map(u=>({...u,trait:rules.CHARACTERS[u.character]?.trait,max:u.hp,
-      period:rules.stageAttackPeriod(u),next:0,reviveAt:Infinity,missedAll:1}));
+      period:rules.stageAttackPeriod(u),next:0,reviveAt:Infinity,targeted:false,firstStrike:true}));
     let left=boss.hp,enemyTurn=1,nextHeal=heal.interval;
     // Each event advances at least one clock. Simultaneous attacks use
     // the same HP phase. Resolve allied attacks first in a tie.
@@ -149,14 +149,15 @@ function fieldClearTimes(units,rules,simulation){
         u.next=time+u.period;
       }
       const living=team.filter(u=>u.hp>0);
-      const chance=simulation.normalHitChance(living.length);
       let damage=0;
       for(const u of living)if(u.next<=time){
         u.next+=u.period;
-        let hit=simulation.targetAttackPower(u,left,boss.hp)*chance;
-        if(u.character==='jk'){
-          hit*=1+u.missedAll*(rules.CHARACTERS.jk.firstStrike-1);
-          u.missedAll*=1-chance;
+        // Field attacks always land. Only attackers join the boss's target list.
+        u.targeted=true;
+        let hit=simulation.targetAttackPower(u,left,boss.hp);
+        if(u.character==='jk' && u.firstStrike){
+          hit*=rules.CHARACTERS.jk.firstStrike;
+          u.firstStrike=false;
         }
         if(u.character==='kingNidra'){
           const proc=rules.CHARACTERS.kingNidra;
@@ -169,10 +170,12 @@ function fieldClearTimes(units,rules,simulation){
       if(enemyTurn*enemyPeriod<=time){
         enemyTurn++;
         for(const u of living){
+          if(!u.targeted)continue;
           u.hp-=boss.hit*(1-(u.reduction||0));
           if(u.hp<=0){
             u.hp=0;
             u.next=Infinity;
+            u.targeted=false;
             u.reviveAt=time+revival;
           }
         }
@@ -221,7 +224,7 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
       // A required copy cannot be skipped. Discard old states only after
       // extending them, preserving every legal pairing and bracelet choice.
       if(item.mustStage)states[count].clear();
-      const scores=variants.map(({paired,unit})=>({paired,...fieldRates(unit,simulation,count)}));
+      const scores=variants.map(({paired,unit})=>({paired,...fieldRates(unit,simulation)}));
       for(let n=count-1;n>=0;n--){
         const remaining=count-n-1;
         for(const list of states[n].values())for(const prev of list){
@@ -260,14 +263,14 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const defense=pool.filter(g=>g.kind==='heart'||g.kind==='shield');
   const chosen=rules.gear.allocate(team,defense,resolve(team),u=>u.power);
   const units=resolve(chosen);
-  const rates=units.map(u=>fieldRates(u,simulation,team.length));
+  const rates=units.map(u=>fieldRates(u,simulation));
   const early=rates.reduce((sum,r)=>sum+r.early,0);
   const late=rates.reduce((sum,r)=>sum+r.late,0);
   const overall=fieldScore({early,late});
   // Weight individual contributions by the time the team spends in each phase.
   const contributions=rates.map(r=>overall ? overall*(r.early/early+r.late/late)/2 : 0);
   const rewards=['pouch','bell'].map(k=>pool.find(g=>g.kind===k)).filter(Boolean);
-  return {items:chosen,field:true,overall,hitChance:simulation.normalHitChance(team.length),contributions,rewards,
+  return {items:chosen,field:true,overall,hitChance:1,contributions,rewards,
     clearTimes:fieldClearTimes(units,rules,simulation)};
 }
 

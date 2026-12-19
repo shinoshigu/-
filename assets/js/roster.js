@@ -1,5 +1,5 @@
 function createRosterView(rules,store={}){
-  const rosterVersion='2.7.7';
+  const rosterVersion='2.7.8';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -44,8 +44,8 @@ function createRosterView(rules,store={}){
       list.append(link);
     }
     panel.append(list,element('p','muted',tr(
-      '初撃を0秒として、命中率を含む平均ダメージで試算。敵の攻撃力は被弾画像からの推定です。全員が約1.43秒ごとに被弾し、倒れた味方は5秒後に復活すると仮定しています。移動時間は含みません。',
-      'Estimates start at the first hit and use expected damage including accuracy. Enemy ATK is inferred from HP bars. All allies take a hit every ~1.43s and revive after 5s. Travel is excluded.')));
+      '敵味方とも命中率100%。味方はHP満タンで開始し、0秒に初撃を放ちます。以降はキャラごとの間隔で攻撃します。中ボスは攻撃してきた味方を約1.43秒ごとに狙います。復活は5秒後で、再攻撃まで被弾しないと仮定。敵の攻撃力は画像からの推定で、移動時間は含みません。',
+      'Both sides always hit. Allies start at full HP and strike at 0s, then at individual intervals. Every ~1.43s the boss hits allies who have attacked it. Allies revive after 5s and are assumed safe until they attack again. Enemy ATK is estimated from HP bars. Travel is excluded.')));
     return panel;
   }
   return {element,icon,plainName,rosterVersion,fieldTimes};

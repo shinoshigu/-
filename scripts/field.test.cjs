@@ -40,7 +40,7 @@ test('7体の手動編成と手持ちの推奨編成で同じ時間が出る。�
   const slots=[...copies('gomera',4,{level:1}),...copies('n80',3,{mutation:'rainbow',level:1})];
   const units=resolveFieldParty(slots,rules);
   const times=fieldClearTimes(units,rules,simulation);
-  assert.deepEqual(times.map(b=>b.seconds),[218,null,null,null,null]);
+  assert.deepEqual(times.map(b=>b.seconds),[131,183,240.43,null,null]);
   assert.deepEqual(recommendFieldParty(slots,{rules,simulation,size:7,slotCost,sevenMonsters:true}).clearTimes,times);
   assert.deepEqual(fieldClearTimes([{power:0},...units],rules,simulation),times);
   assert.deepEqual(fieldClearTimes([{power:0}],rules,simulation),[]);
@@ -55,16 +55,40 @@ test('中ボスの共通攻撃・復活・盾の軽減と5分の打ち切り',()
   assert.equal(time(1e6,0,1.8e6),0);
 });
 
+test('復活後は再攻撃してから被弾し、JKの初撃ボーナスは復活しない',()=>{
+  // One hit kills. The boss attacks at 10/7 s. After revival at 45/7 s,
+  // a slow ally must survive the waiting period to land the second attack.
+  const slow={hp:250,power:900000,type:'boss',character:'typeZero'};
+  assert.equal(fieldClearTimes([slow],rules,simulation)[0].seconds,9.43);
+  const jk={hp:250,power:450000,type:'legend',character:'jk'};
+  assert.equal(fieldClearTimes([jk],rules,simulation)[0].seconds,17.5);
+});
+
+test('ツクヨミ2体と虹アンブリクス3体の攻撃間隔を個別に保ち、命中率100%で計算する',()=>{
+  const team=[...copies('tsukuyomi',2),...copies('n80',3,{level:140,mutation:'rainbow'})];
+  const boosts=[[33,28,26],[25,26,18],[23,0,0],[17,24,18],[17,16,16]];
+  team.forEach((item,i)=>{
+    item.gear=['arm','heart','shield'].map((kind,k)=>({kind,ticks:boosts[i][k]})).filter(g=>g.ticks);
+  });
+  const units=resolveFieldParty(team,rules);
+  assert.deepEqual(units.map(rules.stageAttackPeriod),[1.5,1.5,1,1,1]);
+  assert.equal(fieldClearTimes(units,rules,simulation).at(-1).seconds,222.29);
+});
+
 test('討伐時間を分・秒で表示する',()=>{
   assert.deepEqual([0,50,62.5,240,null].map(t=>formatFieldTime(t)),['初撃（0秒）','50秒','1分2.5秒','4分','5分で未討伐']);
   assert.equal(formatFieldTime(62.5,'en'),'1m 2.5s');
 });
 
-test('中ボス総合では人数ごとの命中率を両方のHP帯に適用する',()=>{
+test('中ボスの編成・火力・討伐時間は通常戦の命中率から独立する',()=>{
   const result=pick(both);
-  assert.equal(result.hitChance,simulation.normalHitChance(4));
+  assert.equal(result.hitChance,1);
   const accurate=pick(both,{simulation:createSimulation(rules,100)});
-  near(result.overall,accurate.overall*result.hitChance);
+  assert.deepEqual(result,accurate);
+  assert.deepEqual(result,pick(both,{simulation:createSimulation(rules,35)}));
+  const units=resolveFieldParty(both,rules);
+  assert.deepEqual(fieldClearTimes(units,rules,createSimulation(rules,35)),
+    fieldClearTimes(units,rules,createSimulation(rules,100)));
   near(result.contributions.reduce((s,v)=>s+v,0),result.overall);
 });
 
@@ -80,6 +104,8 @@ test('初撃・3秒・6秒のレートを平均し、前後半で同じHPを削�
 test('JKは最初の命中時だけ2倍になり、ミスでは消費しない',()=>{
   const jk=rules.resolveParty(copies('jk',1))[0];
   const p=simulation.normalHitChance(7);
+  near(simulation.fieldOpeningDamage(jk,0),jk.power*2);
+  near(simulation.fieldOpeningDamage(jk,3),jk.power*3);
   near(simulation.stageOpeningDamage(jk,0,7),jk.power*2*p);
   near(simulation.stageOpeningDamage(jk,3,7),jk.power*(2*p+1-(1-p)**2));
 });
@@ -94,7 +120,8 @@ test('中ボスの総合火力でツクヨミ3体とゼロ1体を選ぶ',()=>{
 
 test('変異と2枠制限を考慮し、7体指定では1枠のキャラだけを選ぶ',()=>{
   const roster=[...both,...copies('n80',7,{mutation:'rainbow'})];
-  const best=pick(roster);
+  assert.equal(count(pick(roster),'n80'),7);
+  const best=pick([...both,...copies('n80',7,{mutation:'rainbow',level:100})]);
   assert.equal(count(best,'tsukuyomi'),2);
   assert.equal(count(best,'n80'),3);
   assert.ok(pick(both,{sevenMonsters:true}).message);
@@ -132,7 +159,7 @@ test('手持ち装備を使い切る範囲で総合火力を最大にする',()=
     for(let a=0;a<units.length;a++)for(let b=-1;b<units.length;b++){
       if(a===b)continue;
       const rates=[false,true].map(low=>units.reduce((s,u,i)=>{
-        const hit=t=>simulation.stageOpeningDamage(u,t,units.length,low);
+        const hit=t=>simulation.stageOpeningDamage(u,t,1,low);
         return s+(hit(0)+hit(3)/3+hit(6)/6)/3*(i===a?1.47:i===b?1.13:1);
       },0));
       max=Math.max(max,2/(1/rates[0]+1/rates[1]));

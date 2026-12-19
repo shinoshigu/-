@@ -61,10 +61,15 @@ function createMoncolleSimulation(rules, fullAccuracy) {
   // Expected damage against a single stage target while its HP stays in one band.
   // Start at the first shot and exclude the shot at the end of the window.
   function stageOpeningDamage(unit, seconds, attackers, halfHp = false) {
+    return openingDamage(unit, seconds, normalHitChance(attackers), halfHp);
+  }
+  function fieldOpeningDamage(unit, seconds, halfHp = false) {
+    return openingDamage(unit, seconds, 1, halfHp);
+  }
+  function openingDamage(unit, seconds, chance, halfHp) {
     const ally = { ...unit, trait:traitFor(unit.character), max:unit.hp };
     const power = targetAttackPower(ally, halfHp ? 0.5 : 1, 1);
     const attempts = seconds === 0 ? 1 : Math.ceil(seconds / stageAttackPeriod(unit));
-    const chance = normalHitChance(attackers);
     let expected = attempts * chance;
     if (unit.character === 'jk') {
       // A miss leaves the first successful hit bonus available.
@@ -396,7 +401,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { normalHitChance, stageOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
+  return { normalHitChance, stageOpeningDamage, fieldOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;
