@@ -1,5 +1,5 @@
 function createRosterView(rules,store={}){
-  const rosterVersion='2.7.8';
+  const rosterVersion='2.7.9';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -172,17 +172,17 @@ function initializeMoncolleRoster(rules, store, onApplied) {
       input.setAttribute('aria-label', t('{0} {1}体目の{2}', plainName(entry), number, t(name)));
       field.append(element('span', '', t(name)), input);
       fields.append(field);
-      if (key === 'level') {
-        for (const [level, label] of [[100, 'Lv100'], [max, t('レベマ')]]) {
-          const button = element('button', '', label);
-          button.type = 'button';
-          button.setAttribute('aria-label', t('{0}の{1}体目をLv{2}に設定', plainName(entry), number, level));
-          button.addEventListener('click', () => {
-            input.value = level;
-            updateCopy(input);
-          });
-          shortcuts.append(button);
-        }
+      const presets = key === 'level' ? [[100, 'Lv100'], [max, t('レベマ')]] : [[max, t('完凸')]];
+      for (const [value, label] of presets) {
+        const button = element('button', '', label);
+        button.type = 'button';
+        const description = key === 'level' ? '{0}の{1}体目をLv{2}に設定' : '{0}の{1}体目を完凸（{2}凸）に設定';
+        button.setAttribute('aria-label', t(description, plainName(entry), number, value));
+        button.addEventListener('click', () => {
+          input.value = value;
+          updateCopy(input);
+        });
+        shortcuts.append(button);
       }
     }
     fields.append(shortcuts);
@@ -443,6 +443,14 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   }
   owned.addEventListener('change', event => updateCopy(event.target));
 
+  function matchesSelections(items) {
+    if (includesRequiredCopies(store.get(), items, mustKey)) return true;
+    recommendation = undefined;
+    message = '「必ず入れる」の指定と計算結果が一致しません。ページを再読み込みして、もう一度計算してください。';
+    updateStatus();
+    return false;
+  }
+
   button.addEventListener('click', async () => {
     invalidate();
     const current = generation;
@@ -455,7 +463,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
         message = '倍率・目標の入力範囲を確認してください。';
       } else if (found?.message) {
         message = found.message;
-      } else if (found) {
+      } else if (found && matchesSelections(found.items)) {
         recommendation = found;
         renderResult();
       }
@@ -473,7 +481,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   });
   $('roster-apply').addEventListener('click', () => {
     const chosen = recommendation;
-    if (chosen && store.apply(chosen.items)) onApplied(chosen);
+    if (chosen && matchesSelections(chosen.items) && store.apply(chosen.items)) onApplied(chosen);
   });
   for (const id of store.watch || []) $(id).addEventListener('input', invalidate);
   search.addEventListener('input', renderCatalog);

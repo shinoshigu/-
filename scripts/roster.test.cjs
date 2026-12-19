@@ -4,7 +4,56 @@ const fs = require('node:fs');
 const path = require('node:path');
 const rules = require('../assets/js/characters.js')(require('../assets/data/characters.json'));
 const { stagePartyLayout, stageSlotCost } = require('../assets/js/stage.js');
-const { normalizeOwnedRoster, packOwnedParty, recommendOwnedParty } = require('../assets/js/roster-model.js');
+const { includesRequiredCopies, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty } = require('../assets/js/roster-model.js');
+
+test('必須個体の照合は同キャラの別個体や人数不足を拒否し、自動装備は許可する', () => {
+  const [pin, other] = normalizeOwnedRoster([
+    {catalogId:'nyantaClaus',level:150,limitBreak:10,mustBoss:true},
+    {catalogId:'nyantaClaus',level:150,limitBreak:7},
+  ],rules);
+  const equipped = {...pin,gear:[{kind:'arm',ticks:33}]};
+  assert.ok(includesRequiredCopies([pin,other],[equipped],'mustBoss'));
+  assert.ok(!includesRequiredCopies([pin,other],[other],'mustBoss'));
+  assert.ok(!includesRequiredCopies([pin,other],[{...other,mustBoss:true}],'mustBoss'));
+  assert.ok(!includesRequiredCopies([pin,pin],[equipped],'mustBoss'));
+  assert.ok(includesRequiredCopies([pin,pin],[equipped,pin],'mustBoss'));
+  assert.ok(includesRequiredCopies([pin,other],[other],'mustStage'));
+});
+
+test('ステージとボスの必須指定は個体別に保存し、旧データは未指定として扱う', () => {
+  const rows = normalizeOwnedRoster([
+    { catalogId:'n80', mustStage:true },
+    { catalogId:'n80', mustBoss:true },
+    { catalogId:'n80', mustStage:true, mustBoss:true },
+    { catalogId:'n80' },
+  ], rules);
+  const saved = normalizeOwnedRoster(JSON.parse(JSON.stringify(rows)), rules);
+  assert.deepEqual(saved.map(x=>[!!x.mustStage,!!x.mustBoss]),
+    [[true,false],[false,true],[true,true],[false,false]]);
+});
+
+test('全ステージ目標で低レベルの指定個体を残し、余り枠と装備を割り当てる', async () => {
+  const options = {
+    rules, simulation:require('../assets/js/simulation.js')(rules), size:7, slotCost:stageSlotCost,
+    settings:{rebirth:61,skill:4.75,premiumRate:25}, yieldToBrowser:async()=>{}, isCurrent:()=>true,
+    spares:[{kind:'arm',ticks:9,qty:1}],
+  };
+  const strong = {catalogId:'n80',level:150,mutation:'rainbow'};
+  const weak = {catalogId:'n80',level:1,mustStage:true};
+  const two = {catalogId:'tsukuyomi',level:10,mustStage:true};
+  const items = [...Array(8).fill(strong), two, weak];
+  for (const goal of ['gem','feed','combined','field']) {
+    const result = await recommendOwnedParty(items,{...options,goal});
+    assert.deepEqual(result.items.filter(i=>i.mustStage).map(i=>i.level).sort((a,b)=>a-b),[1,10]);
+    assert.ok(result.items.reduce((sum,i)=>sum+stageSlotCost(i),0)<=7);
+    assert.equal(result.items.flatMap(i=>i.gear||[]).length,1);
+    assert.match((await recommendOwnedParty(items,{...options,goal,sevenMonsters:true})).message,/最大7枠/);
+    assert.match((await recommendOwnedParty(Array(4).fill(two),{...options,goal})).message,/超え/);
+    const full = await recommendOwnedParty([...Array(7).fill(strong),weak],{...options,goal,sevenMonsters:true});
+    assert.equal(full.items.length,7);
+    assert.equal(full.items.filter(i=>i.mustStage).length,1);
+  }
+});
 
 test('図鑑の各キャラに同じIDの画像がある', () => {
   const icons = fs.readdirSync(path.join(__dirname, '../icon')).sort();
@@ -89,6 +138,28 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
   };
   const result = await recommend(roster, options);
   assert.deepEqual(result.items, roster.slice(1));
+  const pinned = {...roster[0],mustBoss:true};
+  const many = Array.from({length:12},(_,i)=>({...roster[1],level:150-i}));
+  const forced = await recommend([...many, pinned], options);
+  assert.equal(forced.items.length,3);
+  assert.ok(forced.items.includes(pinned));
+  const [nyanta] = normalizeOwnedRoster([{catalogId:'nyantaClaus',level:150,limitBreak:10,mustBoss:true}],rules);
+  const withGear = {...options,
+    baseJob:{...baseJob,bosses:[...baseJob.bosses,{hp:240000,damage:2000}]},
+    targetRate:0.9,
+    equip:(items,units,attack)=>rules.gear.allocate(items,[{kind:'arm',ticks:33,qty:3}],units,attack),
+  };
+  for(const difficulty of [1,null]){
+    const pool = [...many,roster[3],roster[3],{...nyanta,mustBoss:false},nyanta];
+    const result = await recommend(pool,{...withGear,difficulty});
+    assert.equal(result.items.length,3);
+    assert.ok(includesRequiredCopies(pool,result.items,'mustBoss'));
+    assert.equal(result.items.find(item=>item.mustBoss).gear[0].ticks,33);
+  }
+  const fixed = [pinned, pinned, pinned];
+  assert.deepEqual((await recommend([...many,...fixed], options)).items,fixed);
+  assert.match((await recommend([...fixed,pinned], options)).message,/3体/);
+  assert.match((await recommend([pinned], {...options,resolve:()=>[{attack:0,hp:0}]})).message,/未登録/);
   assert.equal(result.rate, 1);
   const actual = battle.simulate({ ...baseJob, units: [...resolve(result.items), ally], allyDice: [3] },
     baseJob.bosses[0], 3, battle.random(196));

@@ -13,7 +13,7 @@ const gearUI = (() => {
   const iconBase=new URL('../gear/',document.currentScript.src);
   function picture(k){
     const img=document.createElement('img');
-    img.src=new URL(k+'.png?v=2.7.8',iconBase).href;
+    img.src=new URL(k+'.png?v=2.7.9',iconBase).href;
     img.className='gear-picture';img.width=img.height=68;img.alt='';
     return img;
   }
@@ -108,7 +108,7 @@ const gearUI = (() => {
     const kills=panel.querySelector('#loot-kills'), goal=panel.querySelector('#loot-goal');
     const portrait=document.createElement('img'), details=document.createElement('span');
     portrait.alt='';
-    portrait.src='../icon/'+boss.id+'.png?v=2.7.8';
+    portrait.src='../icon/'+boss.id+'.png?v=2.7.9';
     details.append(tr(boss.name,boss.en)+' · HP '+boss.hp.toLocaleString('en-US'),
       tr(' · 推定攻撃力 約',' · Est. ATK ~')+boss.hit.toLocaleString('en-US'),
       document.createElement('br'),name(kind)+' / '+tr(types[kind].book,'Upgrade book'));

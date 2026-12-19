@@ -134,7 +134,8 @@
 }
 .roster-level-shortcuts button {
   min-height: 28px;
-  padding: 3px 8px;
+  padding: 3px 6px;
+  white-space: nowrap;
   font-size: .75rem;
 }
 @media (max-width: 600px), (pointer: coarse) {

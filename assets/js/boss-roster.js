@@ -29,15 +29,29 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
   }
 
   const quantity = new Map();
+  const required = [];
+  const requiredCount = items.filter(item => item.mustBoss).length;
+  if (requiredCount > 3) {
+    return { message: 'ボス戦で「必ず入れる」を指定できるのは3体までです。' };
+  }
+  // Reserve required copies before limiting duplicates or ranking candidates.
+  const openSlots = 3 - requiredCount;
   const roster = items.flatMap((item, index) => {
     const [unit] = resolve([item]);
     if (!(unit.attack > 0 && unit.hp > 0)) return [];
     const key = [item.catalogId, item.level, item.mutation, item.limitBreak, JSON.stringify(item.gear || [])].join('/');
+    if (item.mustBoss) {
+      required.push({ item, unit, index, key });
+      return [];
+    }
     const count = (quantity.get(key) || 0) + 1;
     quantity.set(key, count);
-    return count <= 3 ? [{ item, unit, index, key }] : [];
+    return count <= openSlots ? [{ item, unit, index, key }] : [];
   });
-  if (!roster.length) return { message: 'ボス戦のステータスが登録済みのキャラを追加してください。' };
+  if (required.length !== requiredCount) {
+    return { message: '「必ず入れる」にボス戦のステータスが未登録のキャラがいます。指定を外してください。' };
+  }
+  if (!roster.length && !required.length) return { message: 'ボス戦のステータスが登録済みのキャラを追加してください。' };
 
   function survivability(unit, dodgeBonus = 0, healRate = 0) {
     if (!baseJob.flags.death) return 120;
@@ -69,13 +83,13 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     for (const copy of bestSupport.values()) pool.set(copy.index, copy);
   }
   const copies = [...pool.values()].sort((a, b) => a.index - b.index);
-  const selection = Math.min(3, copies.length);
+  const selection = required.length + Math.min(openSlots, copies.length);
   const shortlists = Array.from({ length: 4 }, () => []);
   const seen = new Set();
   let visited = 0;
   function* teams(start, team) {
     if (team.length === selection) {
-      yield team;
+      yield [...team].sort((a, b) => a.index - b.index);
       return;
     }
     const remaining = selection - team.length;
@@ -83,7 +97,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
       yield* teams(i + 1, [...team, copies[i]]);
     }
   }
-  for (const team of teams(0, [])) {
+  for (const team of teams(0, required)) {
     if (!isCurrent()) return null;
     const key = team.map(copy => copy.key).sort().join('|');
     if (!seen.has(key)) {

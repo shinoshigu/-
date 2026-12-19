@@ -16,6 +16,19 @@ function normalizeOwnedRoster(items, rules) {
   });
 }
 
+// Gear is reassigned during optimization. Match each required copy only once.
+function includesRequiredCopies(roster, chosen, key) {
+  const pending = roster.filter(item => item[key]);
+  for (const item of chosen) {
+    if (!item[key]) continue;
+    const index = pending.findIndex(copy => copy.catalogId === item.catalogId &&
+      copy.level === item.level && copy.limitBreak === item.limitBreak && copy.mutation === item.mutation);
+    if (index < 0) return false;
+    pending.splice(index, 1);
+  }
+  return pending.length === 0;
+}
+
 const spareGearKey='moncolle-spare-gear-v27';
 function spareGearStorage(rules){
   let memory=[];
@@ -377,5 +390,5 @@ function formatFieldTime(seconds,language='ja'){
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty, resolveFieldParty, fieldClearTimes, formatFieldTime };
+  module.exports = { includesRequiredCopies, collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty, resolveFieldParty, fieldClearTimes, formatFieldTime };
 }
