@@ -1,5 +1,23 @@
+// Both party editors handle the input event to recalculate and save the active slot.
+function addGrowthShortcuts(container){
+  const {t}=moncolleLocale;
+  for(const input of container.querySelectorAll('.growth-fields input')){
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='growth-max';
+    button.dataset.maxFor=input.dataset.k;
+    button.textContent=t(input.dataset.k==='level'?'レベマ':'完凸');
+    button.setAttribute('aria-label',t('キャラ{0}',Number(input.dataset.i)+1)+' · '+button.textContent);
+    button.onclick=()=>{
+      input.value=input.max;
+      input.dispatchEvent(new Event('input',{bubbles:true}));
+    };
+    input.closest('.growth-fields').append(button);
+  }
+}
+
 function createRosterView(rules,store={}){
-  const rosterVersion='2.8.1';
+  const rosterVersion='2.8.3';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);

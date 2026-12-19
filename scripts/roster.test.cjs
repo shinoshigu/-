@@ -147,7 +147,7 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
   const withGear = {...options,
     baseJob:{...baseJob,bosses:[...baseJob.bosses,{hp:240000,damage:2000}]},
     targetRate:0.9,
-    equip:(items,units,attack)=>rules.gear.allocate(items,[{kind:'arm',ticks:33,qty:3}],units,attack),
+    inventory:[{kind:'arm',ticks:33,qty:3}],
   };
   for(const difficulty of [1,null]){
     const pool = [...many,roster[3],roster[3],{...nyanta,mustBoss:false},nyanta];
@@ -180,7 +180,7 @@ test('ボス戦は自分の実在する個体3体までを、味方も含めた�
       assert.equal(job.units.length, 4);
       assert.deepEqual(job.units.filter(unit => unit.team === 0), [own]);
       assert.deepEqual(job.units.filter(unit => unit.team === 1), resolveAlly(allySlots));
-      assert.deepEqual(job.allyDice, [{ threshold: 3, hitRoll: 1 }]);
+      assert.deepEqual(job.allyDice, typeof dice==='number' ? [dice] : [{ threshold: 3, hitRoll: 1 }]);
       return battle.simulate(job, boss, dice, rng);
     },
   };
@@ -232,7 +232,7 @@ test('ボス戦の自動難易度は最高を優先し、目標未達なら上�
   assert.equal(await recommend(roster, { ...options, isCurrent: () => false }), null);
 });
 
-test('目標勝率に届くボス編成では全員生存と残HPを優先する', async () => {
+test('低倍率と設定出目の勝率が同率なら残HPと全員生存を比較する', async () => {
   const recommend = require('../assets/js/boss-roster.js');
   const roster = ['glass', 'fast', 'sturdy', 'ally1', 'ally2'].map(catalogId => ({ catalogId }));
   const resolve = items => items.map(({ catalogId }) => ({ catalogId, team: 0, attack: 100, hp: 100 }));
@@ -261,4 +261,113 @@ test('目標勝率に届くボス編成では全員生存と残HPを優先する
   assert.equal(result.intactWinRate, 1);
   assert.equal(result.hpP10, 0.65);
   assert.equal(result.median, 8);
+});
+
+test('ボス装備は在庫の全配分を重複なく試し、固定装備と元の手持ちを守る',()=>{
+  const {bossGearPlans}=require('../assets/js/boss-roster.js');
+  const team=['lovril','nyantaClaus','tsukuyomi'].map(catalogId=>({catalogId}));
+  const gear=[{kind:'arm',ticks:33,qty:1},{kind:'heart',ticks:28,qty:1},{kind:'shield',ticks:26,qty:1}];
+  const original=JSON.stringify([team,gear]);
+  const plans=bossGearPlans(team,gear);
+  assert.equal(plans.count,27);
+  assert.equal(new Set([...plans.teams].map(t=>JSON.stringify(t))).size,27);
+  const three=gear.flatMap(g=>[g,{...g,ticks:g.ticks-2},{...g,ticks:g.ticks-4}]);
+  assert.equal(bossGearPlans(team,three).count,216);
+  assert.equal(bossGearPlans(team,three.concat({kind:'arm',ticks:7,qty:1})).count,864);
+  assert.equal(bossGearPlans(team,[{kind:'arm',ticks:5,qty:2}]).count,3);
+  assert.equal(bossGearPlans(team,[{kind:'arm',ticks:5,qty:33}]).count,1);
+  assert.deepEqual([...bossGearPlans(team,[]).teams],[team]);
+  assert.equal(JSON.stringify([team,gear]),original);
+  const fixed=[{...team[0],gear:[{kind:'arm',ticks:5}]},...team.slice(1)];
+  const split=bossGearPlans(fixed,gear);
+  assert.equal(split.count,18);
+  for(const loadout of split.teams)assert.deepEqual(loadout[0].gear.filter(g=>g.kind==='arm'),fixed[0].gear);
+});
+
+test('最高ツクヨミ戦は全員生存よりも最低倍率で勝つ装備を優先する',async()=>{
+  const battle=require('../assets/js/boss-battle.js');
+  const model=require('../assets/js/boss-model.js');
+  const recommend=require('../assets/js/boss-roster.js');
+  const roster=normalizeOwnedRoster([
+    {catalogId:'lovril',level:150,limitBreak:10,mutation:'awakened'},
+    {catalogId:'nyantaClaus',level:150,limitBreak:10,mustBoss:true},
+    {catalogId:'tsukuyomi',level:150,limitBreak:4},
+  ],rules);
+  const inventory=[{kind:'arm',ticks:33,qty:1},{kind:'heart',ticks:28,qty:1},{kind:'shield',ticks:26,qty:1}];
+  const baseJob={
+    bosses:[null,null,null,{hp:5062500,damage:3050}],units:[],otherDps:0,specialFactor:2,
+    trials:1000,seed:196,rollTargets:[null],hitRolls:[null],
+    flags:{evasion:true,specialDodge:true,death:true,heal:true,traits:true},
+    traits:{healInterval:rules.CHARACTERS.lovril.interval,healFraction:rules.CHARACTERS.lovril.bossHeal,
+      tsukuyomiLifeSteal:rules.CHARACTERS.tsukuyomi.bossLifeSteal},
+  };
+  const options={battle,baseJob,difficulty:3,targetRate:.8,inventory,
+    resolve:items=>model.raidParty(items,rules,0),synergyIds:new Set(),isCurrent:()=>true,pause:async()=>{}};
+  const result=await recommend(roster,options);
+  assert.equal(result.combinations,27);
+  assert.equal(result.lowTrials,10000);
+  assert.equal(result.lowWins,10000);
+  assert.equal(result.nextRate,1);
+  assert.equal(result.rate,1);
+  assert.ok(result.intactWinRate<1);
+  assert.ok(result.items[1].mustBoss);
+  assert.deepEqual(result.items[2].gear,inventory.map(({kind,ticks})=>({kind,ticks})));
+  const spread=rules.gear.allocate(roster,inventory,options.resolve(roster),u=>u.expected);
+  const old=await recommend(spread,{...options,inventory:[]});
+  assert.equal(old.intactWinRate,1);
+  assert.equal(old.lowRate,0.484);
+});
+
+test('×1.0が同率なら×1.4の勝率を優先し、計算中の取り消しを尊重する',async()=>{
+  const recommend=require('../assets/js/boss-roster.js');
+  const team=[{catalogId:'a'},{catalogId:'b'}];
+  const options={difficulty:0,targetRate:.8,inventory:[{kind:'arm',ticks:5,qty:1}],
+    resolve:items=>items.map(i=>({...i,attack:100,hp:100,team:0})),synergyIds:new Set(),
+    isCurrent:()=>true,pause:async()=>{},
+    baseJob:{bosses:[{hp:300,damage:100}],units:[],trials:100,seed:196,traits:{},flags:{},rollTargets:[null],hitRolls:[null]},
+    battle:{random:()=>()=>0.5,simulate(job,boss,dice){
+      const prefer=!!job.units[1].gear;
+      const win=dice!==1 && (dice!==1.4 || prefer);
+      return {outcome:win?'win':'loss',time:4,damage:win?300:100,survivors:prefer?1:2,remainingHp:prefer?[0,50]:[90,90]};
+    }}};
+  const result=await recommend(team,options);
+  assert.equal(result.lowRate,0);
+  assert.equal(result.nextRate,1);
+  assert.equal(result.intactWinRate,0);
+  let calls=0;
+  assert.equal(await recommend(team,{...options,isCurrent:()=>++calls<12}),null);
+});
+
+test('餌の時給経験値は通常100・高級1000、ステージ45以下は0',()=>{
+  const simulation=require('../assets/js/simulation.js')(rules);
+  const stages=[45,46,47].map(stage=>({stage,kills:stage===47 ? 0.5 : 1}));
+  const summary=simulation.rankStages(stages,1,simulation.foodRates([],25));
+  assert.equal(summary.gemRows.find(row=>row.stage===45).foodExpHour,0);
+  assert.deepEqual(summary.feedRows.map(row=>row.foodExpHour),[58500,29250]);
+  assert.deepEqual(simulation.foodYield(3600,simulation.foodRates([],0)),
+    {total:180,premium:0,normal:180,exp:18000});
+  const party=['ayatsuritch','kabochild'].map(character=>({character,power:1}));
+  const boosted=simulation.rankStages(stages,1,simulation.foodRates(party,25)).feedRows[0];
+  assert.equal(boosted.foodHour,288);
+  assert.ok(Math.abs(boosted.foodExpHour-106560)<1e-8);
+});
+
+test('餌効率は候補の絞り込みから餌の個数より経験値を優先する',async()=>{
+  // Keep 12 slightly faster attackers in contention for one slot. With a
+  // count-only shortlist, the 13th attacker cannot reach the final round.
+  const items=Array.from({length:12},(_,i)=>({catalogId:'n80',level:100+i}));
+  items.push({catalogId:'ayatsuritch',level:100});
+  const fixture={...rules,resolveParty(chars,type){
+    return rules.resolveParty(chars,type).map(unit=>({...unit,
+      type:'normal',power:unit.character==='ayatsuritch'?900000:1000000}));
+  }};
+  const simulation=require('../assets/js/simulation.js')(rules);
+  const result=await recommendOwnedParty(items,{
+    rules:fixture,simulation:{...simulation,estimate:(stage,party)=>({kills:party[0].power/1000000})},
+    size:1,slotCost:stageSlotCost,goal:'feed',settings:{rebirth:61,skill:4.75,premiumRate:25},
+    yieldToBrowser:async()=>{},isCurrent:()=>true
+  });
+  assert.equal(result.items[0].catalogId,'ayatsuritch');
+  assert.equal(result.foodHour,162);
+  assert.equal(result.foodExpHour,59940);
 });

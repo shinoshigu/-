@@ -88,6 +88,12 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     const unique = uniqueActiveCharacters(chars);
     return unique.has('awakenedNyarowin') || unique.has('kyonshina') ? 1 : 0;
   }
+  function foodYield(kills, rates) {
+    const total = kills * rates.dropRate;
+    const premium = total * rates.premiumRate;
+    const normal = total - premium;
+    return { total, premium, normal, exp: normal * 100 + premium * 1000 };
+  }
   function foodRates(chars, basePremiumPercent) {
     const unique = uniqueActiveCharacters(chars);
     const dropRate = Math.min(1, 0.05 + (unique.has('kabochild') ? CHARACTERS.kabochild.dropBonus : 0));
@@ -383,13 +389,12 @@ function createMoncolleSimulation(rules, fullAccuracy) {
       const gemScore = result.kills * stageRewardFactor(stage);
       const hour = BASE_HOURLY * (gemScore / baseScore) * factor;
       const foodEligible = stage >= 46;
-      const foodHour = foodEligible ? result.kills * 3600 * rates.dropRate : 0;
-      const premiumHour = foodHour * rates.premiumRate;
-      const normalHour = foodHour - premiumHour;
-      return { ...result, gemScore, hour, foodEligible, foodHour, premiumHour, normalHour };
+      const { total: foodHour, premium: premiumHour, normal: normalHour, exp: foodExpHour } =
+        foodYield(foodEligible ? result.kills * 3600 : 0, rates);
+      return { ...result, gemScore, hour, foodEligible, foodHour, premiumHour, normalHour, foodExpHour };
     });
     const gemRows = [...stageRows].sort((a, b) => b.gemScore - a.gemScore || a.stage - b.stage);
-    const feedRows = stageRows.filter(row => row.foodEligible).sort((a, b) => b.foodHour - a.foodHour || a.stage - b.stage);
+    const feedRows = stageRows.filter(row => row.foodEligible).sort((a, b) => b.foodExpHour - a.foodExpHour || a.stage - b.stage);
     const bestGem = gemRows[0], bestFeed = feedRows[0];
     if (!bestGem || bestGem.gemScore <= 0) return { gemRows, feedRows, combinedRows: [] };
     const combinedRows = stageRows.map(row => {
@@ -401,7 +406,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { normalHitChance, stageOpeningDamage, fieldOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, attackPower, targetAttackPower };
+  return { normalHitChance, stageOpeningDamage, fieldOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, foodYield, attackPower, targetAttackPower };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;

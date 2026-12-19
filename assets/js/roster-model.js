@@ -314,8 +314,9 @@ async function recommendOwnedParty(items, options) {
 
   const heuristics = party => {
     const gem = gemMultiplier(party, 61, 4.75);
-    const { dropRate } = foodRates(party, premiumRate);
-    const bonus = goal === 'feed' ? dropRate : goal === 'combined' ? Math.sqrt(gem * dropRate) : gem;
+    const rates = foodRates(party, premiumRate);
+    const bonus = goal === 'feed' ? simulation.foodYield(1, rates).exp
+      : goal === 'combined' ? Math.sqrt(gem * rates.dropRate) : gem;
     return combatScore(party) * bonus;
   };
 
@@ -342,7 +343,7 @@ async function recommendOwnedParty(items, options) {
     return { message: '7体で編成するには、1枠のキャラが7体必要です。' };
   }
   const candidates = [...(frontier.slice(1).findLast(group => group.size)?.values() || [])];
-  const score = row => goal === 'feed' ? row.foodHour
+  const score = row => goal === 'feed' ? row.foodExpHour
     : goal === 'combined' ? Math.sqrt(row.gemValue) * Math.sqrt(row.foodHour) : row.gemValue;
   const compare = (a, b) => score(b) - score(a) ||
     (goal === 'feed' ? b.premiumHour - a.premiumHour : 0) || b.gemValue - a.gemValue || a.stage - b.stage;

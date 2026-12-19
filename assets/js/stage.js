@@ -259,6 +259,7 @@ function initializeMoncolleStage(rules) {
         <p class="muted image-review" data-image-review hidden></p>
       </div>`;
     }).join('');
+    addGrowthShortcuts(charsEl);
     updateDerivedRows();
   }
 
@@ -309,6 +310,7 @@ function initializeMoncolleStage(rules) {
     $('target').value = state.target;
     $('targetUnit').value = state.targetUnit;
   }
+  const formatFoodExp = n => n.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
   function formatCount(n) {
     if (!Number.isFinite(n)) return '—';
     return Number(n.toPrecision(4)).toLocaleString('ja-JP', { maximumFractionDigits: 3 });
@@ -459,15 +461,15 @@ function initializeMoncolleStage(rules) {
       <td>${targetValid && targetQD > 0 && row.hour > 0 ? duration(targetQD / row.hour) : '—'}</td>
       <td>${(row.gemScore / bestGem.gemScore * 100).toFixed(1)}%</td><td>${row.kills.toFixed(3)}</td></tr>`).join('');
     $('feedRanking').innerHTML = feedRows.slice(0, showAllFeed ? 30 : 10).map((row, i) => `
-      <tr><td>${i + 1}</td><td>${row.stage}</td><td>${formatCount(row.foodHour)}</td>
+      <tr><td>${i + 1}</td><td>${row.stage}</td><td><strong>${formatFoodExp(row.foodExpHour)}</strong></td><td>${formatCount(row.foodHour)}</td>
       <td>${formatCount(row.premiumHour)}</td><td>${formatCount(row.normalHour)}</td>
-      <td>${bestFeed.foodHour > 0 ? `${(row.foodHour / bestFeed.foodHour * 100).toFixed(1)}%` : '—'}</td><td>${row.kills.toFixed(3)}</td></tr>`).join('');
+      <td>${bestFeed.foodExpHour > 0 ? `${(row.foodExpHour / bestFeed.foodExpHour * 100).toFixed(1)}%` : '—'}</td><td>${row.kills.toFixed(3)}</td></tr>`).join('');
     $('combinedRanking').innerHTML = combinedRows.slice(0, showAllCombined ? 75 : 10).map((row, i) => `
       <tr><td>${i + 1}</td><td>${row.stage}</td><td>${row.foodEligible ? (row.combined * 100).toFixed(1) : '—'}</td>
       <td>${(row.gemRelative * 100).toFixed(1)}%</td><td>${row.foodEligible ? `${(row.foodRelative * 100).toFixed(1)}%` : '—'}</td>
       <td>${formatHourly(row.hour)}</td><td>${row.foodEligible ? formatCount(row.foodHour) : '—'}</td></tr>`).join('');
-    $('feedSummary').textContent = bestFeed.foodHour > 0
-      ? t`対象：ステージ46～75｜最適ステージ${bestFeed.stage}：餌 ${formatCount(bestFeed.foodHour)}/時（高級 ${formatCount(bestFeed.premiumHour)}/時・通常 ${formatCount(bestFeed.normalHour)}/時）｜餌ドロップ率 ${(rates.dropRate * 100).toFixed(0)}%・高級化率 ${(rates.premiumRate * 100).toFixed(0)}%`
+    $('feedSummary').textContent = bestFeed.foodExpHour > 0
+      ? t`対象：ステージ46～75｜最適ステージ${bestFeed.stage}：${formatFoodExp(bestFeed.foodExpHour)} EXP/時｜餌 ${formatCount(bestFeed.foodHour)}/時（高級 ${formatCount(bestFeed.premiumHour)}/時・通常 ${formatCount(bestFeed.normalHour)}/時）｜餌ドロップ率 ${(rates.dropRate * 100).toFixed(0)}%・高級化率 ${(rates.premiumRate * 100).toFixed(0)}%`
       : t`対象：ステージ46～75｜この編成では餌を獲得できる敵を倒せませんでした。`;
     $('combinedSummary').textContent = bestCombined.combined > 0
       ? t`総合最適ステージ${bestCombined.stage}：総合指数 ${(bestCombined.combined * 100).toFixed(1)}（ジェム比 ${(bestCombined.gemRelative * 100).toFixed(1)}%・餌比 ${(bestCombined.foodRelative * 100).toFixed(1)}%）`
@@ -557,6 +559,13 @@ function initializeMoncolleStage(rules) {
       c[el.dataset.k] = el.value;
       if (el.dataset.k === 'level') c.level = String(Math.min(150,Math.max(1,Math.round(Number(el.value)||1))));
       if (el.dataset.k === 'limitBreak') c.limitBreak = String(Math.min(10,Math.max(0,Math.round(Number(el.value)||0))));
+      // Keep the adjacent shortcut in the DOM while the number field loses focus.
+      if (el.dataset.k === 'level' || el.dataset.k === 'limitBreak') {
+        el.value = c[el.dataset.k];
+        updateDerivedRows();
+        save();
+        return;
+      }
     }
     renderCharacterRows();
     save();
@@ -614,9 +623,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.8.1', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.8.3', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.8.1-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.8.3-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -694,11 +703,11 @@ function initializeMoncolleStage(rules) {
         return true;
       },
       watch: ['rebirth', 'skill', 'premiumRate', 'roster-size','field-base','field-percent'],
-      summary({ stage, hour, foodHour, items, hasResult, field, overall, hitChance }) {
+      summary({ stage, hour, foodHour, foodExpHour, items, hasResult, field, overall, hitChance }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
         if(field)return t('総合火力 {0} · {1}体 · {2}/7枠 · 命中率 {3}%',formatStat(overall),items.length,used,Number((hitChance*100).toFixed(1)));
         return hasResult
-          ? t('ステージ{0} · {1}体 · {2}/7枠 · {3} · 餌 {4}/時', stage, items.length, used, formatHourly(hour), formatCount(foodHour))
+          ? t('ステージ{0} · {1}体 · {2}/7枠 · {3} · 餌 {4}/時 · {5} EXP/時', stage, items.length, used, formatHourly(hour), formatCount(foodHour), formatFoodExp(foodExpHour))
           : t('指定した効率を計算できるステージなし · {0}体 · {1}/7枠', items.length, used);
       },
     },
