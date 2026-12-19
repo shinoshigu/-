@@ -8,13 +8,13 @@ const moncolleGear = (() => {
     pouch: { ja:'狩人のポーチ', en:'Hunter pouch', base:10, step:4, scale:10, book:'狩猟の書' },
     bell:  { ja:'宝探しの鈴', en:'Treasure bell', base:105, step:2, scale:100, book:'宝探しの書' },
   };
-  // https://portal.monstercollection.chatgpt.site/#field
   const fieldBosses = [
-    {kind:'heart', id:'n20', name:'ウィズロ', en:'Wizlo', hp:1800000},
-    {kind:'pouch', id:'n42', name:'オウリス', en:'Owlice', hp:2500000},
-    {kind:'arm', id:'n50', name:'マグロン', en:'Magron', hp:3200000},
-    {kind:'shield', id:'n73', name:'イーゴルン', en:'Aegorn', hp:8400000},
-    {kind:'bell', id:'n80', name:'アンブリクス', en:'Umbryx', hp:16800000},
+    // Approximate unshielded hits, inferred from the HP bars of Lv1 Gochamera.
+    {kind:'heart', id:'n20', name:'ウィズロ', en:'Wizlo', hp:1800000, hit:250},
+    {kind:'pouch', id:'n42', name:'オウリス', en:'Owlice', hp:2500000, hit:320},
+    {kind:'arm', id:'n50', name:'マグロン', en:'Magron', hp:3200000, hit:400},
+    {kind:'shield', id:'n73', name:'イーゴルン', en:'Aegorn', hp:8400000, hit:800},
+    {kind:'bell', id:'n80', name:'アンブリクス', en:'Umbryx', hp:16800000, hit:1200},
   ];
   function remaining(kind, ticks) {
     const {base, step} = types[kind];

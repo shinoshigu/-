@@ -119,15 +119,7 @@
     const attacks = Math.ceil(hp/damage);
     return {attacks, seconds:attacks*attackInterval, dps:damage/attackInterval};
   }
-  const raidHours=[0,5,7,16,18,20];
-  function nextRaid(now=Date.now()){
-    const hour=3600000, day=24*hour;
-    const midnight=Math.floor((now+9*hour)/day)*day-9*hour;
-    const start=midnight+(raidHours.find(h=>midnight+h*hour>now)??24)*hour;
-    const boss=new Date(start+9*hour).getUTCDay()===1?'tsukuyomi':'typeZero';
-    return {start,boss};
-  }
-  const api = {nextRaid,raidHours,equivalents, pairedRainbowNo, trioEquivalents, hasTrueTrio, difficulties, bosses, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
+  const api = {equivalents, pairedRainbowNo, trioEquivalents, hasTrueTrio, difficulties, bosses, diceMultipliers, attackInterval, baseAttack, levelFactor, characterStats, resolveParty, raidParty, totals, estimate};
   if (typeof module==='object' && module.exports) module.exports=api;
   else root.moncolleBossModel=api;
 })(typeof globalThis==='object' ? globalThis : this);

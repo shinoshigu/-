@@ -1,3 +1,56 @@
+function createRosterView(rules,store={}){
+  const rosterVersion='2.7.7';
+  const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
+  function element(tag, className, value) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (value != null) node.textContent = value;
+    return node;
+  }
+
+  function icon(entry, lazy = false) {
+    const frame = element('span', 'roster-icon');
+    const fallback = element('span', 'roster-icon-fallback', entry.no || plainName(entry).slice(0, 2));
+    fallback.setAttribute('aria-hidden', 'true');
+    const image = element('img');
+    image.alt = '';
+    image.width = image.height = 320;
+    image.src = (store.iconBase || './icon/') + entry.id + '.png?v=' + rosterVersion;
+    image.addEventListener('load', () => { fallback.hidden = true; });
+    if (lazy) image.loading = 'lazy';
+    image.addEventListener('error', () => { image.hidden = true; });
+    frame.append(fallback, image);
+    return frame;
+  }
+
+  function fieldTimes(rows,settings){
+    const {tr}=gearUI;
+    const panel=element('section','field-times');
+    panel.append(element('h3','',tr('中ボスの討伐時間（目安）','Estimated field boss clears')));
+    const base=settings.base==='stage'?tr('通常戦','Stage'):tr('レイド戦（仮）','Raid (provisional)');
+    panel.append(element('p','field-basis',tr('味方の攻撃力基準　','Ally attack basis · ')+base+
+      tr('　与ダメージ ',' · Damage ')+settings.percent+'%'));
+    const list=element('div','field-targets');
+    for(const {kind,id,hp,hit,seconds} of rows){
+      const link=element('a');
+      link.href='./gear/index.html?field='+kind+'#loot-title';
+      const time=formatFieldTime(seconds,moncolleLocale.language);
+      const portraits=element('span','field-portraits');
+      portraits.append(icon(rules.CATALOG_BY_ID[id]),gearUI.picture(kind));
+      link.append(portraits,element('strong','',plainName(rules.CATALOG_BY_ID[id])),
+        element('b','',time),element('span','','HP '+hp.toLocaleString('en-US')),
+        element('span','',tr('攻撃力 約','ATK ~')+hit.toLocaleString('en-US')),
+        element('span','field-link',gearUI.name(kind)+' ↗'));
+      list.append(link);
+    }
+    panel.append(list,element('p','muted',tr(
+      '初撃を0秒として、命中率を含む平均ダメージで試算。敵の攻撃力は被弾画像からの推定です。全員が約1.43秒ごとに被弾し、倒れた味方は5秒後に復活すると仮定しています。移動時間は含みません。',
+      'Estimates start at the first hit and use expected damage including accuracy. Enemy ATK is inferred from HP bars. All allies take a hit every ~1.43s and revive after 5s. Travel is excluded.')));
+    return panel;
+  }
+  return {element,icon,plainName,rosterVersion,fieldTimes};
+}
+
 function initializeMoncolleRoster(rules, store, onApplied) {
   const { t } = moncolleLocale;
   const $ = id => document.getElementById(id);
@@ -5,7 +58,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   const catalog = $('roster-catalog-grid');
   const category = $('roster-category');
   const search = $('roster-search');
-  const rosterVersion='2.7.6';
+  const {element,icon,plainName,rosterVersion,fieldTimes}=createRosterView(rules,store);
   const goal = $('roster-goal');
   const button = $('roster-recommend');
   const status = $('roster-status');
@@ -29,30 +82,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
   let message = '';
 
   const label = entry => rules.catalogLabel(entry, moncolleLocale.language);
-  const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   const normalize = value => String(value).normalize('NFKC').toLocaleLowerCase().replace(/\s+/g, '');
-
-  function element(tag, className, value) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (value != null) node.textContent = value;
-    return node;
-  }
-
-  function icon(entry, lazy = false) {
-    const frame = element('span', 'roster-icon');
-    const fallback = element('span', 'roster-icon-fallback', entry.no || plainName(entry).slice(0, 2));
-    fallback.setAttribute('aria-hidden', 'true');
-    const image = element('img');
-    image.alt = '';
-    image.width = image.height = 320;
-    image.src = (store.iconBase || './icon/') + entry.id + '.png?v=' + rosterVersion;
-    image.addEventListener('load', () => { fallback.hidden = true; });
-    if (lazy) image.loading = 'lazy';
-    image.addEventListener('error', () => { image.hidden = true; });
-    frame.append(fallback, image);
-    return frame;
-  }
 
   function updateStatus() {
     const items = store.get();
@@ -337,27 +367,7 @@ function initializeMoncolleRoster(rules, store, onApplied) {
     $('roster-summary').textContent = store.summary(recommendation);
     result.querySelector('.reward-gear')?.remove();
     result.querySelector('.field-times')?.remove();
-    if (recommendation.clearTimes) {
-      const {tr}=gearUI;
-      const panel=element('section','field-times');
-      panel.append(element('h3','',tr('中ボス別の討伐目安','Estimated field boss clears')));
-      const list=element('div','field-targets');
-      for(const {kind,id,hp,seconds} of recommendation.clearTimes){
-        const link=element('a');
-        link.href='./gear/index.html?field='+kind+'#loot-title';
-        const time=seconds===null?tr('5分で未討伐','Over 5 min'):seconds===0?tr('初撃','First hit'):seconds+tr('秒','s');
-        const portraits=element('span','field-portraits');
-        portraits.append(icon(rules.CATALOG_BY_ID[id]),gearUI.picture(kind));
-        link.append(portraits,element('strong','',plainName(rules.CATALOG_BY_ID[id])),
-          element('span','','HP '+hp.toLocaleString('en-US')),element('b','',time),
-          element('span','field-link',gearUI.name(kind)+' ↗'));
-        list.append(link);
-      }
-      panel.append(list,element('p','muted',tr(
-        '攻撃開始からの目安です。命中率込みの平均ダメージを攻撃ごとに積み上げます。移動や被弾は含みません。装備を選ぶと報酬確率を確認できます。',
-        'Estimates use expected damage per attack, including accuracy. Travel and incoming hits are excluded. Select gear to see loot odds.')));
-      $('roster-result-cards').after(panel);
-    }
+    if (recommendation.clearTimes?.length) $('roster-result-cards').after(fieldTimes(recommendation.clearTimes,store.fieldSettings()));
     if(recommendation.rewards?.length){
       const note=element('div','reward-gear',gearUI.tr('報酬用の候補（火力計算の対象外）','Loot options (excluded from damage)'));
       for(const g of recommendation.rewards){

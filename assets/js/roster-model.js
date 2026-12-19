@@ -122,32 +122,75 @@ function requiredStageSlots(items, size, slotCost, sevenMonsters) {
   return { required, used, message };
 }
 
-// Difference consecutive cumulative expectations to count JK's first hit
-// only once. Simultaneous shots all see the same pre-hit HP.
-function fieldClearTimes(units,rules,simulation){
-  const rows=rules.gear.fieldBosses.map(b=>({...b,left:b.hp,seconds:null}));
-  const schedule=units.map(unit=>({unit,period:rules.stageAttackPeriod(unit),next:0}));
-  for(let time=0;time<300 && rows.some(row=>row.left>0);){
-    const hits=[0,0];
-    for(const shot of schedule){
-      if(shot.next!==time)continue;
-      shot.next+=shot.period;
-      for(const phase of [0,1]){
-        const damage=t=>simulation.stageOpeningDamage(shot.unit,t,units.length,!!phase);
-        hits[phase]+=damage(shot.next)-(time?damage(time):0);
-      }
-    }
-    for(const row of rows){
-      if(row.left<=0)continue;
-      row.left-=hits[row.left<=row.hp/2 ? 1 : 0];
-      if(row.left<=0)row.seconds=time;
-    }
-    time=Math.min(...schedule.map(s=>s.next));
-  }
-  return rows;
+// The field uses stage slots, traits and attack periods. Resolve only the
+// field stats separately so the stage rankings never use the field correction.
+function resolveFieldParty(items,rules,{base='field',percent=100}={}){
+  const units=rules.resolveParty(items,'field');
+  const stage=base==='stage'?rules.resolveParty(items):null;
+  const scale=Number.isFinite(percent)&&percent>0?percent/100:1;
+  return units.map((u,i)=>({...u,power:(stage?stage[i].power:u.power)*scale}));
 }
 
-function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[]}){
+function fieldClearTimes(units,rules,simulation){
+  const active=units.filter(u=>u && Number.isFinite(u.power) && u.power>0);
+  if(!active.length)return [];
+  const {enemyPeriod,revival}=simulation.MODEL;
+  const heal=rules.CHARACTERS.lovril;
+  return rules.gear.fieldBosses.map(boss=>{
+    const team=active.map(u=>({...u,trait:rules.CHARACTERS[u.character]?.trait,max:u.hp,
+      period:rules.stageAttackPeriod(u),next:0,reviveAt:Infinity,missedAll:1}));
+    let left=boss.hp,enemyTurn=1,nextHeal=heal.interval;
+    // Each event advances at least one clock. Simultaneous attacks use
+    // the same HP phase. Resolve allied attacks first in a tie.
+    for(let time=0;time<300;){
+      for(const u of team)if(u.reviveAt<=time){
+        u.hp=u.max;
+        u.reviveAt=Infinity;
+        u.next=time+u.period;
+      }
+      const living=team.filter(u=>u.hp>0);
+      const chance=simulation.normalHitChance(living.length);
+      let damage=0;
+      for(const u of living)if(u.next<=time){
+        u.next+=u.period;
+        let hit=simulation.targetAttackPower(u,left,boss.hp)*chance;
+        if(u.character==='jk'){
+          hit*=1+u.missedAll*(rules.CHARACTERS.jk.firstStrike-1);
+          u.missedAll*=1-chance;
+        }
+        if(u.character==='kingNidra'){
+          const proc=rules.CHARACTERS.kingNidra;
+          hit*=1+proc.chance*(proc.damage-1);
+        }
+        damage+=hit;
+      }
+      left-=damage;
+      if(left<=0)return {...boss,left:0,seconds:Math.round(time*100)/100};
+      if(enemyTurn*enemyPeriod<=time){
+        enemyTurn++;
+        for(const u of living){
+          u.hp-=boss.hit*(1-(u.reduction||0));
+          if(u.hp<=0){
+            u.hp=0;
+            u.next=Infinity;
+            u.reviveAt=time+revival;
+          }
+        }
+      }
+      if(nextHeal<=time){
+        nextHeal+=heal.interval;
+        if(living.some(u=>u.hp>0&&u.character==='lovril')){
+          for(const u of living)if(u.hp>0)u.hp=Math.min(u.max,u.hp+u.max*heal.stageHeal);
+        }
+      }
+      time=Math.min(enemyTurn*enemyPeriod,nextHeal,...team.map(u=>Math.min(u.next,u.reviveAt)));
+    }
+    return {...boss,left,seconds:null};
+  });
+}
+
+function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters,spares=[],fieldSettings}){
+  const resolve=party=>resolveFieldParty(party,rules,fieldSettings);
   const inventory=collectionInventory(items,spares,rules);
   const {required,used:fixedSlots,message}=requiredStageSlots(inventory.roster,size,slotCost,sevenMonsters);
   if(message)return {message};
@@ -157,10 +200,10 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const side=i=>i.catalogId==='mikon'?1:i.catalogId==='ponja'?-1:0;
   const candidates=roster.sort((a,b)=>Math.abs(side(a))-Math.abs(side(b))).map(item=>{
     const sign=side(item);
-    const variants=[{paired:false,unit:rules.resolveParty([item])[0]}];
+    const variants=[{paired:false,unit:resolve([item])[0]}];
     if(sign){
       const other=sign===1?'ponja':'mikon';
-      const [unit]=rules.resolveParty([item,{...item,catalogId:other}]);
+      const [unit]=resolve([item,{...item,catalogId:other}]);
       variants.push({paired:true,unit});
     }
     return {item,sign,variants,cost:slotCost(item)};
@@ -215,8 +258,8 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const team=best.choices.sort((a,b)=>Number(b.paired)-Number(a.paired))
     .map(({item,arm})=>arm?{...item,gear:[{kind:'arm',ticks:arm}]}:item);
   const defense=pool.filter(g=>g.kind==='heart'||g.kind==='shield');
-  const chosen=rules.gear.allocate(team,defense,rules.resolveParty(team),u=>u.power);
-  const units=rules.resolveParty(chosen);
+  const chosen=rules.gear.allocate(team,defense,resolve(team),u=>u.power);
+  const units=resolve(chosen);
   const rates=units.map(u=>fieldRates(u,simulation,team.length));
   const early=rates.reduce((sum,r)=>sum+r.early,0);
   const late=rates.reduce((sum,r)=>sum+r.late,0);
@@ -318,9 +361,18 @@ async function recommendOwnedParty(items, options) {
     ranked.push(full);
   }
   const best = ranked.sort(compare)[0];
-  return best && { ...best, hasResult: score(best) > 0 };
+  return best && { ...best, hasResult: score(best) > 0,
+    clearTimes:fieldClearTimes(resolveFieldParty(best.items,rules,options.fieldSettings),rules,simulation) };
+}
+
+function formatFieldTime(seconds,language='ja'){
+  const en=language==='en';
+  if(seconds===null)return en?'Not cleared in 5 min':'5分で未討伐';
+  if(seconds===0)return en?'First hit (0s)':'初撃（0秒）';
+  const m=Math.floor(seconds/60),s=Math.round(seconds%60*100)/100;
+  return [m?m+(en?'m':'分'):'',s?s+(en?'s':'秒'):''].filter(Boolean).join(en?' ':'');
 }
 
 if (typeof module === 'object' && module.exports) {
-  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty, fieldClearTimes };
+  module.exports = { collectionInventory, normalizeOwnedRoster, packOwnedParty, recommendOwnedParty, recommendFieldParty, resolveFieldParty, fieldClearTimes, formatFieldTime };
 }

@@ -132,7 +132,8 @@ function createMoncolleCharacters(data) {
         const baseHp = truePair ? rainbowStats(pairRank).hp : entry.hp;
         const growthMultiplier = levelMultiplier * mutationMultiplier(c);
         const limitMultiplier = limitBreakMultiplier(c);
-        const raid = enemyType === 'boss' ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c),trioActive) : null;
+        const raid = enemyType === 'boss' || enemyType === 'field'
+          ? bossRules.characterStats(entry,c,truePair,limitBreakCount(c),trioActive) : null;
         const power = raid?.attack ?? attackAtLevel(entry, c.mutation, c.level, c.limitBreak, truePair);
         return { power:raid ? power : power*mods.attack, hp:raid?.hp ?? baseHp*growthMultiplier*limitMultiplier*mods.hp, reduction:mods.reduction, type:entry.type, character:entry.character, name:entry.name, truePair, trueTrio:trioActive && Object.hasOwn(bossRules.trioEquivalents, entry.id), bossDodge:bossDodgeRate(c) };
       }

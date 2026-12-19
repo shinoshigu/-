@@ -13,7 +13,7 @@ const gearUI = (() => {
   const iconBase=new URL('../gear/',document.currentScript.src);
   function picture(k){
     const img=document.createElement('img');
-    img.src=new URL(k+'.png',iconBase).href;
+    img.src=new URL(k+'.png?v=2.7.7',iconBase).href;
     img.className='gear-picture';img.width=img.height=68;img.alt='';
     return img;
   }
@@ -104,13 +104,14 @@ const gearUI = (() => {
       </div>
       <p class="gear-hint">${tr('ステージ2～25に5分ごとに最大3体が出現し、5分で撤退します。討伐時に同じステージにいれば、攻撃していなくても報酬を受け取れます。','Up to three bosses appear every five minutes on stages 2–25 and leave after five minutes. Everyone on the stage when a boss falls gets rewards.')}</p>
       <p class="gear-hint">${tr('選択した中ボスの討伐数を入力してください。エサは毎回確定。書は3種類から最大1冊で、装備品は別抽選です。討伐ごとの抽選は独立と仮定します。','Count kills of the selected boss. Food is guaranteed. Up to one book drops per kill, separately from equipment. Kills are assumed independent.')}</p>
-      <a href="https://portal.monstercollection.chatgpt.site/#field" target="_blank" rel="noopener">${tr('公式の報酬一覧 ↗','Official drops ↗')}</a>
       <p class="gear-hint">${tr('編成で最も強いポーチと鈴を選んでください。鈴の倍率を入手率に掛け、追加エサは端数処理前の合計を表示します。','Select the strongest pouch and bell in your party. Bell multipliers scale drop rates. Extra food is shown before rounding.')}</p>`;
     const kills=panel.querySelector('#loot-kills'), goal=panel.querySelector('#loot-goal');
     const portrait=document.createElement('img'), details=document.createElement('span');
     portrait.alt='';
-    portrait.src='../icon/'+boss.id+'.png?v=2.7.6';
-    details.append(tr(boss.name,boss.en)+' · HP '+boss.hp.toLocaleString('en-US'),document.createElement('br'),name(kind)+' / '+tr(types[kind].book,'Upgrade book'));
+    portrait.src='../icon/'+boss.id+'.png?v=2.7.7';
+    details.append(tr(boss.name,boss.en)+' · HP '+boss.hp.toLocaleString('en-US'),
+      tr(' · 推定攻撃力 約',' · Est. ATK ~')+boss.hit.toLocaleString('en-US'),
+      document.createElement('br'),name(kind)+' / '+tr(types[kind].book,'Upgrade book'));
     panel.querySelector('.field-identity').append(portrait,details);
     const bounded=(el,v)=>Math.max(+el.min,Math.min(+el.max,Math.floor(Number(v)||0)));
     kills.value=bounded(kills,previousKills??1);

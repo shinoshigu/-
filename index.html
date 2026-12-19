@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.7.6</title>
-  <script defer src="./assets/js/locale.js?v=2.7.6"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.6">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.6">
-  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.6">
-  <script defer src="./assets/js/equipment.js?v=2.7.6"></script>
-  <script defer src="./assets/js/equipment-ui.js?v=2.7.6"></script>
+  <title>ステージ戦計算機 v2.7.7</title>
+  <script defer src="./assets/js/locale.js?v=2.7.7"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.7.7">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.7.7">
+  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.7.7">
+  <script defer src="./assets/js/equipment.js?v=2.7.7"></script>
+  <script defer src="./assets/js/equipment-ui.js?v=2.7.7"></script>
 </head>
 <body>
 <main class="wrap">
@@ -22,7 +22,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.7.6</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.7.7</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -37,6 +37,20 @@
         <option value="image">画像認識</option>
       </select>
     </div>
+    <details class="field-settings">
+      <summary>中ボスの計算設定（暫定）</summary>
+      <div class="grid">
+        <div class="field">
+          <label for="field-base">味方の攻撃力</label>
+          <select id="field-base"><option value="field">レイド戦の値（推定）</option><option value="stage">通常戦の値</option></select>
+        </div>
+        <div class="field">
+          <label for="field-percent">中ボスへの与ダメージ（%）</label>
+          <input type="number" id="field-percent" min="0.0001" max="10000" step="any" value="100" inputmode="decimal">
+        </div>
+      </div>
+      <p class="muted">味方HPはレイド戦の値を仮定。能力値の直接入力は入力値を使います。通常戦の結果には影響しません。</p>
+    </details>
     <div class="image-import-box" id="party-image-box" hidden>
       <h3>編成画像から入力</h3>
       <div class="image-import-controls">
@@ -77,6 +91,7 @@
       <p class="gear-hint">腕輪は攻撃力、お守りは最大HP、盾はダメージ軽減。装備中の％を選んでください。</p>
       <div class="chars" id="chars"></div>
       <p class="muted catalog-help">カテゴリ→キャラ→変異→Lv・凸の順に選ぶと、HP・攻撃力・特性を自動設定します。名前と変異はマウスホイールでも変更できます。</p>
+      <div id="manual-field-times" aria-live="polite" hidden></div>
     </div>
     <section id="party-roster-box" hidden>
       <h2 id="owned-heading">手持ちから編成</h2>
@@ -255,20 +270,20 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.7.6" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.7.6"></script>
-<script src="./assets/js/characters.js?v=2.7.6" defer></script>
-<script src="./assets/js/simulation.js?v=2.7.6" defer></script>
-<script src="./assets/js/roster-model.js?v=2.7.6" defer></script>
-<script src="./assets/js/stage.js?v=2.7.6" defer></script>
-<script src="./assets/js/roster.js?v=2.7.6" defer></script>
-<script src="./assets/js/level-label.js?v=2.7.6" defer></script>
-<script src="./assets/js/card-row.js?v=2.7.6" defer></script>
-<script src="./assets/js/small-labels.js?v=2.7.6" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.7.6" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.7.6" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.7.6" defer></script>
-<script src="./assets/js/image-import.js?v=2.7.6" defer></script>
-<script src="./assets/js/startup.js?v=2.7.6" defer></script>
+<script src="./assets/js/boss-model.js?v=2.7.7" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.7.7"></script>
+<script src="./assets/js/characters.js?v=2.7.7" defer></script>
+<script src="./assets/js/simulation.js?v=2.7.7" defer></script>
+<script src="./assets/js/roster-model.js?v=2.7.7" defer></script>
+<script src="./assets/js/stage.js?v=2.7.7" defer></script>
+<script src="./assets/js/roster.js?v=2.7.7" defer></script>
+<script src="./assets/js/level-label.js?v=2.7.7" defer></script>
+<script src="./assets/js/card-row.js?v=2.7.7" defer></script>
+<script src="./assets/js/small-labels.js?v=2.7.7" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.7.7" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.7.7" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.7.7" defer></script>
+<script src="./assets/js/image-import.js?v=2.7.7" defer></script>
+<script src="./assets/js/startup.js?v=2.7.7" defer></script>
 </body>
 </html>

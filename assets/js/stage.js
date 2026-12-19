@@ -23,6 +23,7 @@ function initializeMoncolleStage(rules) {
     CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
   let simulation = createMoncolleSimulation(rules);
+  const {fieldTimes} = createRosterView(rules);
   const defaultFullAccuracy = simulation.MODEL.fullAccuracy;
   function syncFullAccuracy() {
     if (simulation.MODEL.fullAccuracy !== state.fullAccuracy) {
@@ -56,6 +57,7 @@ function initializeMoncolleStage(rules) {
   const emptyState = () => ({
     chars: Array.from({ length: stagePartySize }, emptyChar),
     roster: [], fullAccuracy: defaultFullAccuracy,
+    fieldSettings: {base:'field',percent:100},
     rebirth: '0', skill: '4.75', target: '0', targetUnit: 'QD', premiumRate: '25', enemyType: 'normal',
   });
 
@@ -100,6 +102,8 @@ function initializeMoncolleStage(rules) {
       chars,
       roster: normalizeOwnedRoster(obj.roster, rules),
       fullAccuracy: Number.isInteger(obj.fullAccuracy) ? obj.fullAccuracy : defaultFullAccuracy,
+      fieldSettings: {base:obj.fieldSettings?.base==='stage'?'stage':'field',
+        percent:obj.fieldSettings?.percent>=0.0001 && obj.fieldSettings.percent<=10000 ? Number(obj.fieldSettings.percent) : 100},
       rebirth: String(obj.rebirth ?? 0),
       skill: String(Number.isFinite(savedSkill) ? Math.min(4.75, Math.max(1, savedSkill)) : 4.75),
       target: String(obj.target ?? 0),
@@ -152,10 +156,12 @@ function initializeMoncolleStage(rules) {
       : t(trait.label);
     return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t(r.character === 'typeZero' ? '（{0}秒に1回・暫定）' : '（{0}秒に1回）', stageAttackPeriod(r)) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
   }
-  function resolveStageParty({reserved, overflow} = stagePartyLayout(state.chars)) {
-    const active = state.chars.map((character, index) =>
+  function activeStageSlots({reserved, overflow} = stagePartyLayout(state.chars)) {
+    return state.chars.map((character, index) =>
       reserved.has(index) || overflow.has(index) ? emptyChar() : character);
-    return resolveParty(active, state.enemyType);
+  }
+  function resolveStageParty(layout) {
+    return resolveParty(activeStageSlots(layout), state.enemyType);
   }
   function updateDerivedRows() {
     const layout = stagePartyLayout(state.chars);
@@ -236,6 +242,8 @@ function initializeMoncolleStage(rules) {
 
   function renderInputs() {
     syncFullAccuracy();
+    $('field-base').value=state.fieldSettings.base;
+    $('field-percent').value=state.fieldSettings.percent;
     renderCharacterRows();
     $('rebirth').value = state.rebirth;
     $('skill').value = state.skill;
@@ -343,6 +351,10 @@ function initializeMoncolleStage(rules) {
     const r = Number(state.rebirth), skill = Number(state.skill);
     const premiumInput = Number(state.premiumRate);
     const party = resolveStageParty();
+    const times = fieldClearTimes(resolveFieldParty(activeStageSlots(),rules,state.fieldSettings), rules, simulation);
+    const host = $('manual-field-times');
+    host.replaceChildren(...(times.length ? [fieldTimes(times,state.fieldSettings)] : []));
+    host.hidden = !times.length;
     const hasPower = party.some(c => Number(c.power) > 0);
     const premiumValid = Number.isFinite(premiumInput) && premiumInput >= 0 && premiumInput <= 25;
     const skillValid = Number.isFinite(skill) && skill >= 1 && skill <= 4.75;
@@ -527,6 +539,13 @@ function initializeMoncolleStage(rules) {
     renderCharacterRows();
     save();
   });
+  const percent=$('field-percent');
+  for(const input of [$('field-base'),percent])input.addEventListener('input',()=>{
+    state.fieldSettings.base=$('field-base').value;
+    if(percent.value && percent.validity.valid)state.fieldSettings.percent=percent.valueAsNumber;
+    save();
+  });
+  percent.addEventListener('blur',()=>{percent.value=state.fieldSettings.percent;});
   $('fullAccuracy').replaceChildren(...Array.from({ length: 14 }, (_, i) => {
     const rate = 35 + i * 5;
     return new Option(rate + '%', rate);
@@ -587,9 +606,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.7.6', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.7.7', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.7.6-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.7.7-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -618,6 +637,7 @@ function initializeMoncolleStage(rules) {
     attackAtLevel, supportsLimitBreak, categoryLabels: CATEGORY_LABELS,
     ownedParty: {
       fieldBoss:true, spares:spareStorage,
+      fieldSettings:()=>state.fieldSettings,
       get: () => state.roster,
       set(items) {
         state.roster = rosterStorage.set(items);
@@ -625,6 +645,7 @@ function initializeMoncolleStage(rules) {
       },
       recommend(items, goal, isCurrent) {
         if(goal==='field')return recommendOwnedParty(items,{
+          fieldSettings:state.fieldSettings,
           goal, rules, simulation, size:stagePartySize, slotCost:stageSlotCost, spares:spareStorage.get(),
           sevenMonsters:$('roster-size').value==='seven',
         });
@@ -635,6 +656,7 @@ function initializeMoncolleStage(rules) {
           return { invalidSettings: true };
         }
         return recommendOwnedParty(items, {
+          fieldSettings:state.fieldSettings,
           rules, simulation, spares:spareStorage.get(),
           size: stagePartySize, slotCost: stageSlotCost, goal, isCurrent,
           sevenMonsters: $('roster-size').value === 'seven',
@@ -651,7 +673,7 @@ function initializeMoncolleStage(rules) {
         save();
         return true;
       },
-      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size'],
+      watch: ['rebirth', 'skill', 'premiumRate', 'fullAccuracy', 'roster-size','field-base','field-percent'],
       summary({ stage, hour, foodHour, items, hasResult, field, overall, hitChance }) {
         const used = items.reduce((sum, item) => sum + stageSlotCost(item), 0);
         if(field)return t('総合火力 {0} · {1}体 · {2}/7枠 · 命中率 {3}%',formatStat(overall),items.length,used,Number((hitChance*100).toFixed(1)));

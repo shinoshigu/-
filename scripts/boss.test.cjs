@@ -1,13 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const rules=require('../assets/js/characters.js')(require('../assets/data/characters.json')),M=require('../assets/js/boss-model.js');
 const c=(catalogId,level=1,mutation='normal',limitBreak=0)=>({catalogId,level,mutation,limitBreak});
-test('降臨は日本時間の月曜0時にツクヨミ、火曜0時にタイプ・ゼロへ切り替わる',()=>{
-  assert.deepEqual(M.raidHours,[0,5,7,16,18,20]);
-  const next=s=>M.nextRaid(Date.parse(s+'+09:00'));
-  assert.deepEqual(next('2026-12-20T23:59:59'),{boss:'tsukuyomi',start:Date.parse('2026-12-20T15:00Z')});
-  assert.equal(next('2026-12-21T00:00:00').start,Date.parse('2026-12-20T20:00Z'));
-  assert.equal(next('2026-12-21T20:00:00').boss,'typeZero');
-});
 function check(char,hp,attack){const r=M.resolveParty([char],rules)[0];assert.equal(Math.round(r.hp),hp);assert.equal(Math.round(r.attack),attack);}
 test('normal measurements',()=>{for(const [n,mut,h,a] of [[1,'normal',10000,250],[8,'rainbow',20709,589],[10,'rainbow',20911,614],[20,'normal',10964,370],[21,'normal',11015,377],[30,'normal',11493,437],[40,'normal',12119,515],[50,'normal',13050,631],[60,'normal',14723,840],[61,'rainbow',29915,1739],[75,'rainbow',41004,3125],[78,'normal',22473,1809],[79,'normal',23214,1902],[80,'normal',24000,2000],[80,'shiny',30000,2500]])check(c(rules.catalogEntries('normal').find(e=>e.no===n).id,1,mut),h,a);});
 test('level measurements',()=>{for(const [l,h,a] of [[30,20034,1605],[50,21484,1856],[70,22933,2107]])check(c('n70',l),h,a);for(const [l,h,a] of [[144,84096,11520],[145,84480,11600],[147,85248,11760],[150,86400,12000]])check(c('n80',l,'rainbow'),h,a);for(const [l,h,a] of [[1,35866,2483],[100,50213,4967],[120,55951,5960],[130,58821,6457],[142,62264,7053]])check(c('yamata',l),h,a);check(c('jk',150),66183,7788);check(c('lovril',150,'awakened'),67913,8148);});

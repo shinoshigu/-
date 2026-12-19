@@ -2,15 +2,16 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const rules=require('../assets/js/characters.js')(require('../assets/data/characters.json'));
 const {stageSlotCost:slotCost}=require('../assets/js/stage.js');
-const {recommendFieldParty}=require('../assets/js/roster-model.js');
+const {recommendFieldParty,resolveFieldParty,fieldClearTimes,formatFieldTime}=require('../assets/js/roster-model.js');
 const createSimulation=require('../assets/js/simulation.js');
 const simulation=createSimulation(rules);
-const pick=(items,options={})=>recommendFieldParty(items,{rules,simulation,size:7,slotCost,...options});
+// Preserve the original stage-stat comparisons for the optional stage setting.
+const pick=(items,options={})=>recommendFieldParty(items,{rules,simulation,size:7,slotCost,fieldSettings:{base:'stage'},...options});
 const copies=(catalogId,n,extra={})=>Array.from({length:n},()=>({catalogId,category:rules.CATALOG_BY_ID[catalogId].category,level:150,...extra}));
 const both=[...copies('tsukuyomi',3),...copies('typeZero',3)];
 const count=(r,id)=>r.items.filter(i=>i.catalogId===id).length;
 const near=(actual,expected)=>assert.ok(Math.abs(actual-expected)<=expected*1e-12);
-test('中ボス5体の画像・HPとNo.80通常Lv1の攻撃タイミング',()=>{
+test('中ボス5体の画像・HPと通常戦の攻撃力を選んだ場合のNo.80の攻撃タイミング',()=>{
   const rows=pick([{catalogId:'n80',level:1}]).clearTimes;
   for(const row of rows)assert.equal(rules.CATALOG_BY_ID[row.id].name,row.name);
   assert.deepEqual(rows.map(b=>b.hp),[1800000,2500000,3200000,8400000,16800000]);
@@ -18,6 +19,45 @@ test('中ボス5体の画像・HPとNo.80通常Lv1の攻撃タイミング',()=>
   const boosted=pick([{catalogId:'n80',level:1}],{spares:[{kind:'arm',ticks:5,qty:1}]});
   assert.equal(boosted.clearTimes.at(-1).seconds,2);
   assert.ok(pick([{catalogId:'n01',level:1}]).clearTimes.every(b=>b.seconds===null));
+});
+
+test('写真の無装備Lv1の一撃分と動画中のHP減少率を照合する',()=>{
+  const slots=[...copies('gomera',1,{level:1}),...copies('n80',1,{mutation:'rainbow',level:1}),...copies('n69',1,{level:1})];
+  const [go,dragon,tank]=resolveFieldParty(slots,rules);
+  const widths=[[6,587],[8,635],[9.5,567],[17.5,538],[27,541]];
+  rules.gear.fieldBosses.forEach(({hit},i)=>{
+    const [loss,width]=widths[i];
+    assert.ok(Math.abs(hit/go.hp*width-loss)<1);
+  });
+  const dragonHit=rules.gear.fieldBosses.at(-1).hit;
+  near(dragonHit/dragon.hp,0.025);
+  assert.ok(Math.abs(dragonHit/tank.hp-0.068)<0.002);
+  near(dragon.power,4000);
+  near(resolveFieldParty(slots,rules,{percent:50})[1].power,2000);
+});
+
+test('7体の手動編成と手持ちの推奨編成で同じ時間が出る。空き枠は命中率に影響しない',()=>{
+  const slots=[...copies('gomera',4,{level:1}),...copies('n80',3,{mutation:'rainbow',level:1})];
+  const units=resolveFieldParty(slots,rules);
+  const times=fieldClearTimes(units,rules,simulation);
+  assert.deepEqual(times.map(b=>b.seconds),[218,null,null,null,null]);
+  assert.deepEqual(recommendFieldParty(slots,{rules,simulation,size:7,slotCost,sevenMonsters:true}).clearTimes,times);
+  assert.deepEqual(fieldClearTimes([{power:0},...units],rules,simulation),times);
+  assert.deepEqual(fieldClearTimes([{power:0}],rules,simulation),[]);
+});
+
+test('中ボスの共通攻撃・復活・盾の軽減と5分の打ち切り',()=>{
+  const time=(hp,reduction,power=10000)=>fieldClearTimes([{hp,reduction,power,type:'normal',character:'none'}],rules,simulation)[0].seconds;
+  assert.equal(time(1e6,0),179);
+  assert.ok(time(8000,0)>time(8000,0.4));
+  assert.equal(time(1e6,0,6000),299);
+  assert.equal(time(1e6,0,5999),null);
+  assert.equal(time(1e6,0,1.8e6),0);
+});
+
+test('討伐時間を分・秒で表示する',()=>{
+  assert.deepEqual([0,50,62.5,240,null].map(t=>formatFieldTime(t)),['初撃（0秒）','50秒','1分2.5秒','4分','5分で未討伐']);
+  assert.equal(formatFieldTime(62.5,'en'),'1m 2.5s');
 });
 
 test('中ボス総合では人数ごとの命中率を両方のHP帯に適用する',()=>{
