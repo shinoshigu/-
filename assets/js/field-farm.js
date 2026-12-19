@@ -1,12 +1,22 @@
+// Prioritize the user's numbered targets, then the fastest unranked ones.
+function fieldFarmOrder(rows, targets, priorities={}){
+  const rank=b=>{
+    const n=priorities?.[b.kind];
+    return Number.isInteger(n)&&n>=1&&n<=5?n:6;
+  };
+  return rows.filter(b=>targets.includes(b.kind)).sort((a,b)=>
+    rank(a)-rank(b) || (a.seconds??Infinity)-(b.seconds??Infinity));
+}
+
 // Each wave is an independent, equally likely draw of three distinct bosses.
 // Use integer hundredths of a second to match fieldClearTimes.
-function fieldFarm(rows, targets, seconds, reentry=null, travel=0) {
+function fieldFarm(rows, targets, seconds, reentry=null, travel=0, priorities={}) {
   const counts=Object.fromEntries(rows.map(b=>[b.kind,0]));
   if(rows.length!==5 || !targets.length || !(seconds>0))return counts;
+  const order=fieldFarmOrder(rows,targets,priorities);
   const waves=[], delays=new Map();
   for(let a=0;a<3;a++)for(let b=a+1;b<4;b++)for(let c=b+1;c<5;c++){
-    const selected=[rows[a],rows[b],rows[c]].filter(x=>targets.includes(x.kind))
-      .sort((x,y)=>(x.seconds??Infinity)-(y.seconds??Infinity));
+    const selected=order.filter(boss=>boss===rows[a]||boss===rows[b]||boss===rows[c]);
     let elapsed=0;
     const kills=[];
     for(const boss of selected){
@@ -46,4 +56,4 @@ function fieldFarm(rows, targets, seconds, reentry=null, travel=0) {
   return counts;
 }
 
-if(typeof module==='object' && module.exports)module.exports={fieldFarm};
+if(typeof module==='object' && module.exports)module.exports={fieldFarm,fieldFarmOrder};

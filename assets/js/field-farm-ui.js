@@ -44,18 +44,28 @@ function createFieldFarm(host){
     toggle.append(rejoin,tr('狙った中ボスがいなくなったら入り直す','Re-enter when no targets remain'));
     host.append(controls,toggle);
     host.append(element('p',tr(
-      '開始時と5分ごとに5種類から重複なしで3体が等確率で出現。チェックした相手を討伐時間が短い順に1体ずつ狙います。入り直すと再抽選し、対象がいない場合も入り直します。',
-      'Three distinct bosses appear at the start and every five minutes. All ten draws are equally likely. Fight checked targets one at a time, fastest first. Re-entry rerolls even an empty draw.'),'muted'));
+      '開始時と5分ごとに5種類から重複なしで3体が等確率で出現。出現した対象を優先順に1体ずつ狙います。入り直すと再抽選し、対象がいない場合も入り直します。',
+      'Three distinct bosses appear at the start and every five minutes. All ten draws are equally likely. Fight the selected bosses in priority order. Re-entry rerolls even an empty draw.'),'muted'));
     const list=element('div',null,'farm-list');
     const targets=rows.map(b=>{
-      const row=element('label',null,'farm-row');
+      const row=element('div',null,'farm-row');
+      const name=tr(b.name,b.en);
+      const target=element('label',null,'farm-target');
       const box=element('input');box.type='checkbox';box.value=b.kind;
       box.checked=!Array.isArray(state.targets)||state.targets.includes(b.kind);
       const count=element('strong');
       count.dataset.kind=b.kind;
-      row.append(box,element('b',tr(b.name,b.en)),element('span',formatFieldTime(b.seconds,moncolleLocale.language)),count);
+      target.append(box,element('b',name));
+      const priority=element('select',null,'farm-priority');
+      priority.id='farm-priority-'+b.kind;
+      priority.setAttribute('aria-label',tr(name+'の優先度',name+' priority'));
+      priority.add(new Option(tr('自動','Auto'),'0'));
+      for(let i=1;i<=5;i++)priority.add(new Option(tr('優先 '+i,'Rank '+i),String(i)));
+      const saved=state.priorities?.[b.kind];
+      if(Number.isInteger(saved)&&saved>=1&&saved<=5)priority.value=String(saved);
+      row.append(target,element('span',formatFieldTime(b.seconds,moncolleLocale.language)),priority,count);
       list.append(row);
-      return {box,count};
+      return {box,count,priority};
     });
     const total=element('div',null,'farm-total');
     total.id='farm-total';total.setAttribute('aria-live','polite');
@@ -67,8 +77,18 @@ function createFieldFarm(host){
       for(const {box} of targets)box.checked=true;
       change();
     };
-    heading.append(all);
-    host.append(heading,list,total);
+    const reset=element('button',tr('優先度を自動に戻す','Reset priorities'));
+    reset.type='button';
+    reset.onclick=()=>{
+      for(const {priority} of targets)priority.value='0';
+      change();
+    };
+    heading.append(all,reset);
+    const guide=element('p',tr(
+      '優先1が最優先です。番号を付けた相手の後に「自動」の相手を狙います。同じ優先度なら討伐時間が短い順です。',
+      'Rank 1 goes first. Auto follows numbered targets. Ties go to the faster clear.'),'muted');
+    const preview=element('p',null,'ranking-summary farm-order');
+    host.append(heading,guide,list,preview,total);
     host.append(element('p',tr(
       '各戦はHP満タンで開始。出現から5分未満かつ周回終了までに倒した分だけを数えます。倒し切れない相手が残れば次の出現まで待ちます。',
       'Start each fight at full HP. Only kills before despawn and by the end of the run count. Wait for the next wave if a target survives.'),'muted'));
@@ -76,7 +96,15 @@ function createFieldFarm(host){
       delay.disabled=!rejoin.checked;
       const valid=[minutes,travel,delay].every(input=>input.checkValidity());
       const selected=targets.filter(t=>t.box.checked).map(t=>t.box.value);
-      const kills=valid?fieldFarm(rows,selected,Number(minutes.value)*60,rejoin.checked?+delay.value:null,+travel.value):{};
+      const priorities={};
+      for(const {box,priority} of targets){
+        priority.disabled=!box.checked;
+        if(+priority.value)priorities[box.value]=+priority.value;
+      }
+      const order=fieldFarmOrder(rows,selected,priorities);
+      preview.hidden=!order.length;
+      preview.textContent=tr('狙う順番　','Order · ')+order.map(b=>tr(b.name,b.en)).join(' → ');
+      const kills=valid?fieldFarm(rows,selected,Number(minutes.value)*60,rejoin.checked?+delay.value:null,+travel.value,priorities):{};
       for(const {count,box} of targets){
         count.textContent=valid?fmt(kills[box.value])+tr(' 体',' kills'):'—';
       }
@@ -84,7 +112,7 @@ function createFieldFarm(host){
         total.textContent=tr('周回は1～1440分、移動は0～300秒、入り直しは1～300秒の整数で入力してください。','Enter whole minutes (1–1440), travel seconds (0–300) and re-entry seconds (1–300).');
         return;
       }
-      state={minutes:+minutes.value,travel:+travel.value,delay:delay.disabled?(state.delay??30):+delay.value,rejoin:rejoin.checked,targets:selected};
+      state={minutes:+minutes.value,travel:+travel.value,delay:delay.disabled?(state.delay??30):+delay.value,rejoin:rejoin.checked,targets:selected,priorities};
       if(!selected.length){
         total.textContent=tr('狙う中ボスを選んでください。','Choose at least one target.');
         return;
