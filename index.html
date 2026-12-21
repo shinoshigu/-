@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ステージ戦計算機 v2.8.5</title>
-  <script defer src="./assets/js/locale.js?v=2.8.5"></script>
-  <link rel="stylesheet" href="./assets/css/style.css?v=2.8.5">
-  <link rel="stylesheet" href="./assets/css/roster.css?v=2.8.5">
-  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.8.5">
-  <script defer src="./assets/js/equipment.js?v=2.8.5"></script>
-  <script defer src="./assets/js/equipment-ui.js?v=2.8.5"></script>
+  <title>ステージ戦計算機 v2.8.6</title>
+  <script defer src="./assets/js/locale.js?v=2.8.6"></script>
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.8.6">
+  <link rel="stylesheet" href="./assets/css/roster.css?v=2.8.6">
+  <link rel="stylesheet" href="./assets/css/equipment.css?v=2.8.6">
+  <script defer src="./assets/js/equipment.js?v=2.8.6"></script>
+  <script defer src="./assets/js/equipment-ui.js?v=2.8.6"></script>
 </head>
 <body>
 <main class="wrap">
@@ -22,7 +22,7 @@
   </nav>
 
   <section class="panel">
-    <h1>ステージ戦計算機 <span class="version">v2.8.5</span></h1>
+    <h1>ステージ戦計算機 <span class="version">v2.8.6</span></h1>
     <div class="muted">編成と現在の倍率を選ぶだけで、ステージ1～75のジェム・餌・総合効率を比較できます。</div>
   </section>
 
@@ -127,6 +127,15 @@
         <p id="roster-no-matches" class="muted" hidden>該当するキャラがいません。</p>
       </details>
     </section>
+  </section>
+
+  <section class="panel stage-party" id="stage-party" aria-labelledby="stage-party-title" hidden>
+    <div class="stage-party-heading">
+      <h2 id="stage-party-title">現在の編成</h2>
+      <span id="stage-party-count"></span>
+      <span class="stage-party-total">合計攻撃力 <strong id="stage-party-power"></strong></span>
+    </div>
+    <ol id="stage-party-cards"></ol>
   </section>
 
   <section class="panel">
@@ -260,22 +269,22 @@
   </section>
 </main>
 
-<script src="./assets/js/boss-model.js?v=2.8.5" defer></script>
-<script defer src="./assets/js/catalog-picker.js?v=2.8.5"></script>
-<script src="./assets/js/characters.js?v=2.8.5" defer></script>
-<script src="./assets/js/simulation.js?v=2.8.5" defer></script>
-<script src="./assets/js/roster-model.js?v=2.8.5" defer></script>
-<script src="./assets/js/field-farm.js?v=2.8.5" defer></script>
-<script src="./assets/js/field-farm-ui.js?v=2.8.5" defer></script>
-<script src="./assets/js/stage.js?v=2.8.5" defer></script>
-<script src="./assets/js/roster.js?v=2.8.5" defer></script>
-<script src="./assets/js/level-label.js?v=2.8.5" defer></script>
-<script src="./assets/js/card-row.js?v=2.8.5" defer></script>
-<script src="./assets/js/small-labels.js?v=2.8.5" defer></script>
-<script src="./assets/js/party-consensus.js?v=2.8.5" defer></script>
-<script src="./assets/js/gemini-config.js?v=2.8.5" defer></script>
-<script src="./assets/js/gemini-import.js?v=2.8.5" defer></script>
-<script src="./assets/js/image-import.js?v=2.8.5" defer></script>
-<script src="./assets/js/startup.js?v=2.8.5" defer></script>
+<script src="./assets/js/boss-model.js?v=2.8.6" defer></script>
+<script defer src="./assets/js/catalog-picker.js?v=2.8.6"></script>
+<script src="./assets/js/characters.js?v=2.8.6" defer></script>
+<script src="./assets/js/simulation.js?v=2.8.6" defer></script>
+<script src="./assets/js/roster-model.js?v=2.8.6" defer></script>
+<script src="./assets/js/field-farm.js?v=2.8.6" defer></script>
+<script src="./assets/js/field-farm-ui.js?v=2.8.6" defer></script>
+<script src="./assets/js/stage.js?v=2.8.6" defer></script>
+<script src="./assets/js/roster.js?v=2.8.6" defer></script>
+<script src="./assets/js/level-label.js?v=2.8.6" defer></script>
+<script src="./assets/js/card-row.js?v=2.8.6" defer></script>
+<script src="./assets/js/small-labels.js?v=2.8.6" defer></script>
+<script src="./assets/js/party-consensus.js?v=2.8.6" defer></script>
+<script src="./assets/js/gemini-config.js?v=2.8.6" defer></script>
+<script src="./assets/js/gemini-import.js?v=2.8.6" defer></script>
+<script src="./assets/js/image-import.js?v=2.8.6" defer></script>
+<script src="./assets/js/startup.js?v=2.8.6" defer></script>
 </body>
 </html>

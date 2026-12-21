@@ -75,6 +75,21 @@ function activeStageSlots(chars,{reserved,overflow}=stagePartyLayout(chars)){
     ? {category:'normal',catalogId:'',level:'1'} : character);
 }
 
+// Use the same resolved rows as the editor, including equipment and pair bonuses.
+function stagePartyPreview(chars, resolved) {
+  const members = [];
+  let slots = 0, power = 0;
+  resolved.forEach((unit, index) => {
+    if (!(unit.power > 0)) return;
+    const character = chars[index];
+    const width = stageSlotCost(character);
+    members.push({character, index, width, power:unit.power});
+    slots += width;
+    power += unit.power;
+  });
+  return {members, slots, power};
+}
+
 function stageFieldData(state,rules,simulation){
   const slots=activeStageSlots(state.chars);
   const units=resolveFieldParty(slots,rules);
@@ -95,7 +110,7 @@ function initializeMoncolleStage(rules) {
     CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
   const simulation = createMoncolleSimulation(rules);
-  const {fieldTimes} = createRosterView(rules);
+  const {fieldTimes, element, icon, plainName} = createRosterView(rules);
   const fieldFarmView=createFieldFarm(document.getElementById('field-farm'));
   function showAccuracy() {
     $('hitPreview').textContent = [7, 4, 1].map(n =>
@@ -177,9 +192,53 @@ function initializeMoncolleStage(rules) {
   function resolveStageParty(layout) {
     return resolveParty(activeStageSlots(state.chars,layout), state.enemyType);
   }
+  function partyCard({character:c, index, width, power}) {
+    const manual = c.category === 'manual';
+    const entry = CATALOG_BY_ID[manual ? c.manualCharacter : c.catalogId];
+    const name = (manual && c.manualName.trim()) || (entry ? plainName(entry) : t('手動入力'));
+    const card = element('li', 'stage-member');
+    card.style.gridColumn = 'span ' + width;
+    const meta = element('div', 'stage-member-meta');
+    meta.append(element('span', 'stage-member-slot', width === 2 ? (index+1)+'–'+(index+2) : index+1));
+    if (c.mutation !== 'normal' && MUTATIONS[c.category]?.[c.mutation]) {
+      meta.append(element('span', 'stage-member-form', t(MUTATIONS[c.category][c.mutation][0])));
+    }
+    if (supportsLimitBreak(c.category) && Number(c.limitBreak) > 0) {
+      meta.append(element('span', 'stage-member-lb', t('{0}凸', c.limitBreak)));
+    }
+    const portrait = entry ? icon(entry) : element('span', 'roster-icon', '?');
+    const details = element('div', 'stage-member-details');
+    const equipment = rules.gear.combat(c.gear);
+    for (const kind of rules.gear.combatKinds) {
+      const slot = element('span', 'stage-member-gear');
+      const item = equipment.find(g => g.kind === kind);
+      if (item) {
+        const image = gearUI.picture(kind);
+        image.alt = image.title = gearUI.summary(item);
+        slot.append(image);
+      }
+      details.append(slot);
+    }
+    details.append(element('span', 'stage-member-level', 'Lv' + c.level));
+    const attack = element('strong', 'stage-member-power', formatStat(power, 'bag'));
+    attack.setAttribute('aria-label', t('攻撃 {0}', attack.textContent));
+    const arm = element('span', '', '💪');
+    arm.setAttribute('aria-hidden', 'true');
+    attack.prepend(arm);
+    card.append(meta, element('strong', 'stage-member-name', name), portrait, details, attack);
+    return card;
+  }
+  function renderPartyPreview(resolved) {
+    const {members, slots, power} = stagePartyPreview(state.chars, resolved);
+    $('stage-party').hidden = !members.length;
+    $('stage-party-count').textContent = t('{0}体 · {1}/7枠', members.length, slots);
+    $('stage-party-power').textContent = formatStat(power);
+    $('stage-party-cards').replaceChildren(...members.map(partyCard));
+  }
   function updateDerivedRows() {
     const layout = stagePartyLayout(state.chars);
     const resolved = resolveStageParty(layout);
+    renderPartyPreview(resolved);
     for (const [index, row] of Array.from(charsEl.children).entries()) {
       row.hidden = layout.reserved.has(index);
       if (row.hidden) continue;
@@ -549,8 +608,8 @@ function initializeMoncolleStage(rules) {
       c[el.dataset.k] = el.value;
       if (el.dataset.k === 'level') c.level = String(Math.min(150,Math.max(1,Math.round(Number(el.value)||1))));
       if (el.dataset.k === 'limitBreak') c.limitBreak = String(Math.min(10,Math.max(0,Math.round(Number(el.value)||0))));
-      // Keep the adjacent shortcut in the DOM while the number field loses focus.
-      if (el.dataset.k === 'level' || el.dataset.k === 'limitBreak') {
+      // Keep the next input or shortcut in the DOM while a field loses focus.
+      if (el.tagName === 'INPUT') {
         el.value = c[el.dataset.k];
         updateDerivedRows();
         save();
@@ -606,9 +665,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.8.5', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.8.6', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.8.5-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.8.6-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());
@@ -754,4 +813,4 @@ function initializeMoncolleStage(rules) {
   scheduleCompute();
 }
 
-if (typeof module === 'object' && module.exports) module.exports = { stagePartyLayout, stageSlotCost };
+if (typeof module === 'object' && module.exports) module.exports = { stagePartyLayout, stageSlotCost, activeStageSlots, stagePartyPreview };

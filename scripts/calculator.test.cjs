@@ -362,3 +362,27 @@ test('餌は46から計上し、討伐数ゼロでも順位計算が完了する
   assert.equal(ranked.combinedRows[1].foodHour, 0);
   assert.deepEqual(simulation.rankStages([{ stage: 46, kills: 0 }], 1, rates).combinedRows, []);
 });
+
+test('現在の編成はツクヨミ2体と虹アンブリクス3体で5体・7枠。予約枠の攻撃は加算しない', () => {
+  const {activeStageSlots, stagePartyPreview} = require('../assets/js/stage.js');
+  const moon = ticks => ({category:'boss', catalogId:'tsukuyomi', level:150, gear:[{kind:'arm', ticks}]});
+  const dragon = {category:'normal', catalogId:'n80', mutation:'rainbow', level:140};
+  const armed = {...dragon, gear:[{kind:'arm', ticks:17}]};
+  const chars = [moon(33), armed, moon(27), armed, dragon, armed, armed];
+  const resolved = rules.resolveParty(activeStageSlots(chars));
+  const result = stagePartyPreview(chars, resolved);
+  assert.equal(result.slots, 7);
+  assert.deepEqual(result.members.map(m => [m.index, m.width, rules.formatStat(m.power, 'bag')]),
+    [[0,2,'582.6M'], [2,2,'556.3M'], [4,1,'343.4M'], [5,1,'401.8M'], [6,1,'401.8M']]);
+  assert.equal(result.power, resolved[0].power + resolved[2].power + resolved[4].power + resolved[5].power + resolved[6].power);
+});
+
+test('編成表示は手動のツクヨミも2枠。空欄と7枠目のツクヨミを除く', () => {
+  const {activeStageSlots, stagePartyPreview} = require('../assets/js/stage.js');
+  const chars = Array.from({length:7}, () => ({category:'normal', catalogId:''}));
+  const preview = () => stagePartyPreview(chars, rules.resolveParty(activeStageSlots(chars)));
+  assert.deepEqual(preview(), {members:[], slots:0, power:0});
+  chars[1] = {category:'manual', manualCharacter:'tsukuyomi', manualAttack:20};
+  chars[6] = {category:'boss', catalogId:'tsukuyomi'};
+  assert.deepEqual(preview(), {members:[{character:chars[1], index:1, width:2, power:20}], slots:2, power:20});
+});
