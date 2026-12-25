@@ -214,7 +214,7 @@
   margin-bottom: 14px;
 }
 .stage-party-heading h2 { margin: 0; }
-#stage-party-count {
+.party-count {
   padding: 3px 9px;
   border-radius: 12px;
   color: #185ba4;
@@ -224,7 +224,7 @@
 }
 .stage-party-total { margin-left: auto; font-size: .86rem; color: #526880; }
 .stage-party-total strong { margin-left: 4px; font-size: 1.22rem; color: #165aa6; }
-#stage-party-cards {
+.party-cards {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
@@ -294,7 +294,7 @@
   #stage-party-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @container (max-width: 460px) {
-  #stage-party-cards { gap: 5px; }
+  .party-cards { gap: 5px; }
   .stage-party-heading { gap: 5px 8px; margin-bottom: 10px; }
   .stage-party-heading h2 { font-size: .98rem; }
   .stage-party-total { font-size: .75rem; }

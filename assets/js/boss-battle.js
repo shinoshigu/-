@@ -62,9 +62,10 @@ function createBossBattle() {
       time=Math.min(nextAlly,nextBoss,nextHeal,nextRoll);
       if (time>limits.cap) { time=limits.cap; break; }
       // Auras and attacks use the living roster just before the simultaneous hit.
-      const jk=[false,false,false,false];
+      const jk=[false,false,false,false], hera=[0,0,0,0];
       if (flags.traits) for (let i=0;i<units.length;i++) {
         if (hp[i]>0 && units[i].trait==='jk') jk[units[i].team]=true;
+        if (hp[i]>0 && units[i].trait==='hera') hera[units[i].team]++;
       }
       // Dice are drawn at t=0. At each eligible time, reroll before simultaneous attacks.
       if (time===nextRoll) {
@@ -84,6 +85,8 @@ function createBossBattle() {
           const u=units[i];
           let power=u.attack;
           if (flags.traits) {
+            if (hera[u.team]>Number(u.trait==='hera')) power*=1+traits.heraBonus;
+            if (u.trait==='zeus' && rng()<traits.zeusChance) power*=traits.zeusDamage;
             if (u.trait==='boss' && rng()<traits.orochiChance) power*=2;
             if (u.trait==='kingNidra' && rng()<traits.kingChance) power*=traits.kingFactor;
             if (u.trait==='lowHpAttack' && hp[i]<=u.hp*traits.lowThreshold) power*=traits.lowFactor;
@@ -175,7 +178,7 @@ function createBossBattle() {
   }
   function targetPlans(job) {
     const power=Array(job.allyDice.length+1).fill(0);
-    for (const unit of job.units) power[unit.team]+=unit.attack;
+    for (const unit of job.units) power[unit.team]+=job.flags.traits ? (unit.expected ?? unit.attack) : unit.attack;
     const teams=power.map((_,i)=>i).filter(i=>power[i]>0).sort((a,b)=>power[b]-power[a]);
     if (!teams.length) return [];
     const specified=power.map((p,i)=>p>0 && multipliers.includes(job.rollTargets?.[i]) ? job.rollTargets[i] : null);

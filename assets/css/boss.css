@@ -12,6 +12,11 @@
 .raid-flags label { display:flex; gap:5px; align-items:center; }
 .raid-flags input { width:1rem; min-height:1rem; height:1rem; }
 details>summary { cursor:pointer; }
+#raid-reference { margin:12px 0; }
+.reference-scroll { overflow-x:auto; }
+#raid-rates { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+#raid-rates :is(th,td) { text-align:right; white-space:nowrap; padding:7px; border-bottom:1px solid #8494aa40; }
+#raid-rates th:first-child { text-align:left; }
 .boss-select { max-width:20rem; margin-top:16px; }
 #difficulty-tabs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:3px; background:#eaf0f7; border-radius:10px; padding:4px; margin:12px 0 16px; }
 #difficulty-tabs button { min-width:0; background:transparent; color:#36536f; border:0; padding:10px 4px; border-radius:7px; font-size:clamp(.79rem,2.6vw,1rem); }
@@ -53,4 +58,24 @@ details>summary { cursor:pointer; }
   .boss-summary { grid-template-columns:1fr; gap:6px; }
   .boss-summary .stat { display:flex; align-items:center; justify-content:space-between; padding:10px 12px; gap:10px; }
   .boss-summary .stat .value { font-size:1.25rem; }
+}
+
+#raid-preview-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#raid-preview-cards .stage-member-details { max-width: 164px; }
+.raid-member-stats {
+  display: flex;
+  width: 100%;
+  justify-content: space-evenly;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid #e1eaf4;
+  font-variant-numeric: tabular-nums;
+}
+.raid-member-stats dt { color: #536b85; font-size: .77rem; }
+.raid-member-stats dd { margin: 0; font-size: .94rem; font-weight: 700; }
+@container (max-width: 515px) {
+  .raid-member-stats { flex-direction: column; }
+  .raid-member-stats dt { font-size: .7rem; }
+  .raid-member-stats dd { font-size: .85rem; }
 }

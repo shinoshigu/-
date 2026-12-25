@@ -2,7 +2,7 @@ const stagePartySize = 7;
 
 function stageSlotCost(character) {
   const id = character.category === 'manual' ? character.manualCharacter : character.catalogId;
-  return id === 'tsukuyomi' ? 2 : 1;
+  return ['tsukuyomi','hera','zeus'].includes(id) ? 2 : 1;
 }
 
 function stagePartyLayout(chars) {
@@ -110,7 +110,7 @@ function initializeMoncolleStage(rules) {
     CATEGORY_LABELS, ATTACK_PERIODS, stageAttackPeriod, attackType, supportsLimitBreak,
     catalogEntries, formatStat, attackAtLevel, resolveParty } = rules;
   const simulation = createMoncolleSimulation(rules);
-  const {fieldTimes, element, icon, plainName} = createRosterView(rules);
+  const {fieldTimes, partyCard} = createRosterView(rules);
   const fieldFarmView=createFieldFarm(document.getElementById('field-farm'));
   function showAccuracy() {
     $('hitPreview').textContent = [7, 4, 1].map(n =>
@@ -165,7 +165,7 @@ function initializeMoncolleStage(rules) {
 
   const $ = id => document.getElementById(id);
   const charsEl = $('chars');
-  const fitsAt = (id, index) => id !== 'tsukuyomi' || index < stagePartySize - 1;
+  const fitsAt = (id, index) => stageSlotCost({catalogId:id}) === 1 || index < stagePartySize - 1;
   const choicesAt = (category, index) => catalogEntries(category).filter(entry => fitsAt(entry.id, index));
   const characterOptions = index => Object.entries(CHARACTERS).filter(([id]) =>
     fitsAt(id, index) || state.chars[index].manualCharacter === id
@@ -187,46 +187,10 @@ function initializeMoncolleStage(rules) {
     const description = trait.trait === 'victoryTickets'
       ? t('ボス戦勝利時のチケット入手率　金×{0}・虹×{1}（重複不可）',trait.goldTicketRate,trait.rainbowTicketRate)
       : t(trait.label);
-    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t(r.character === 'typeZero' ? '（{0}秒に1回・暫定）' : '（{0}秒に1回）', stageAttackPeriod(r)) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
+    return `HP ${formatStat(r.hp)}<br>${t('攻撃 {0}', formatStat(r.power, 'bag'))}${r.power > 0 ? t(['typeZero','hera','zeus'].includes(r.character) ? '（{0}秒に1回・暫定）' : '（{0}秒に1回）', stageAttackPeriod(r)) : ''}<br>${r.truePair?t('真の力｜'):''}${description}${r.trueTrio?'<br>'+t('3体の真の力：虹No.{0}相当',moncolleBossModel.trioEquivalents[r.character]):''}`;
   }
   function resolveStageParty(layout) {
     return resolveParty(activeStageSlots(state.chars,layout), state.enemyType);
-  }
-  function partyCard({character:c, index, width, power}) {
-    const manual = c.category === 'manual';
-    const entry = CATALOG_BY_ID[manual ? c.manualCharacter : c.catalogId];
-    const name = (manual && c.manualName.trim()) || (entry ? plainName(entry) : t('手動入力'));
-    const card = element('li', 'stage-member');
-    card.style.gridColumn = 'span ' + width;
-    const meta = element('div', 'stage-member-meta');
-    meta.append(element('span', 'stage-member-slot', width === 2 ? (index+1)+'–'+(index+2) : index+1));
-    if (c.mutation !== 'normal' && MUTATIONS[c.category]?.[c.mutation]) {
-      meta.append(element('span', 'stage-member-form', t(MUTATIONS[c.category][c.mutation][0])));
-    }
-    if (supportsLimitBreak(c.category) && Number(c.limitBreak) > 0) {
-      meta.append(element('span', 'stage-member-lb', t('{0}凸', c.limitBreak)));
-    }
-    const portrait = entry ? icon(entry) : element('span', 'roster-icon', '?');
-    const details = element('div', 'stage-member-details');
-    const equipment = rules.gear.combat(c.gear);
-    for (const kind of rules.gear.combatKinds) {
-      const slot = element('span', 'stage-member-gear');
-      const item = equipment.find(g => g.kind === kind);
-      if (item) {
-        const image = gearUI.picture(kind);
-        image.alt = image.title = gearUI.summary(item);
-        slot.append(image);
-      }
-      details.append(slot);
-    }
-    details.append(element('span', 'stage-member-level', 'Lv' + c.level));
-    const attack = element('strong', 'stage-member-power', formatStat(power, 'bag'));
-    attack.setAttribute('aria-label', t('攻撃 {0}', attack.textContent));
-    const arm = element('span', '', '💪');
-    arm.setAttribute('aria-hidden', 'true');
-    attack.prepend(arm);
-    card.append(meta, element('strong', 'stage-member-name', name), portrait, details, attack);
-    return card;
   }
   function renderPartyPreview(resolved) {
     const {members, slots, power} = stagePartyPreview(state.chars, resolved);
@@ -244,7 +208,7 @@ function initializeMoncolleStage(rules) {
       if (row.hidden) continue;
       const derived = row.querySelector('[data-derived]');
       if (layout.overflow.has(index)) {
-        derived.textContent = t('ツクヨミを入れるには連続した2枠が必要です。');
+        derived.textContent = t('このキャラを入れるには連続した2枠が必要です。');
       } else {
         derived.innerHTML = derivedHtml(resolved[index]);
       }
@@ -665,9 +629,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.8.6', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.9.0', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.8.6-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.9.0-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());

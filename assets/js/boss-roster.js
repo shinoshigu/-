@@ -119,7 +119,7 @@ async function recommendBossRosterAtDifficulty(items, { battle, baseJob, difficu
     for (const copy of ranked) {
       const id = copy.item.catalogId;
       const role = synergyIds.has(id) ? id : copy.unit.trait;
-      if ((synergyIds.has(id) || ['jk', 'heal', 'tsukuyomi'].includes(role)) && !bestSupport.has(role)) {
+      if ((synergyIds.has(id) || ['jk', 'heal', 'tsukuyomi', 'hera', 'zeus'].includes(role)) && !bestSupport.has(role)) {
         bestSupport.set(role, copy);
       }
     }

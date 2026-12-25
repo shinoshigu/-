@@ -52,6 +52,13 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     }
     return ally.power;
   }
+  function zeusFactor(kills) {
+    return Math.min(CHARACTERS.zeus.cap, 1 + kills * CHARACTERS.zeus.perKill);
+  }
+  function heraFactor(unit, living) {
+    return living.some(a => a !== unit && a.character === 'hera' && a.power > 0)
+      ? 1 + CHARACTERS.hera.stageBonus : 1;
+  }
   function targetAttackPower(ally, enemyHp, enemyMaxHp, enemyType = 'normal') {
     const power = attackPower(ally);
     return enemyType === 'normal' && ally.trait === 'tsukuyomi' &&
@@ -116,7 +123,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
       return {
         power, hp:maxHp, max:maxHp, reduction:c.reduction || 0,
         period: enemyType === 'normal' ? stageAttackPeriod(c) : (ATTACK_PERIODS[c.type] ?? ATTACK_PERIODS.normal),
-        alive: power > 0, token: 0, pos: random() * 10,
+        zeusKills: 0, alive: power > 0, token: 0, pos: random() * 10,
         target: -1, waitingForSpawn: false, character: c.character, trait: traitFor(c.character),
         bossDodge: Math.min(0.95, Math.max(0, Number(c.bossDodge) || 0)),
         jkFirstStrike: power > 0 && c.character === 'jk' && enemyType === 'normal',
@@ -124,6 +131,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
       };
     });
     let livingAllies = allies.filter(ally => ally.alive).length;
+    let livingHera = allies.filter(a => a.alive && a.trait === 'hera').length;
     const enemies = Array.from({ length: 7 }, () => ({ hp: H, alive: true, token: 0, target: -1, pos: random() * 10, jkHitBy: new Set() }));
     let livingEnemies = enemies.length;
     const heap = [];
@@ -216,11 +224,16 @@ function createMoncolleSimulation(rules, fullAccuracy) {
           add(time + MODEL.acquireDelay, 0, event.id, ally.token);
           continue;
         }
-        const tsukuyomiStage = ally.trait === 'tsukuyomi' && enemyType === 'normal';
-        const targets = ally.trait === 'multi' || tsukuyomiStage
+        const normal = enemyType === 'normal';
+        const targetCount = normal ? (CHARACTERS[ally.character]?.targets || 1) : 1;
+        // Snapshot the bonus before the entire swing.
+        const zeus = normal && ally.trait === 'zeus';
+        const bonus = (zeus ? zeusFactor(ally.zeusKills) : 1) *
+          (livingHera > Number(ally.trait === 'hera') ? 1 + (normal ? CHARACTERS.hera.stageBonus : CHARACTERS.hera.bossBonus) : 1);
+        const targets = targetCount > 1
           ? enemies.map((enemy, index) => index).filter(index => enemies[index].alive)
               .sort((a, b) => Math.abs(enemies[a].pos - ally.pos) - Math.abs(enemies[b].pos - ally.pos))
-              .slice(0, tsukuyomiStage ? CHARACTERS.tsukuyomi.targets : CHARACTERS.kubinight.targets)
+              .slice(0, targetCount)
           : [nearest(enemies, ally.pos)];
         if (enemyType === 'normal') ally.target = targets[0];
         for (const index of targets) {
@@ -228,7 +241,9 @@ function createMoncolleSimulation(rules, fullAccuracy) {
           if (enemyType === 'normal' && allyHitRandom() >= normalHitChance(livingAllies)) continue;
           allyHits++;
           const enemy = enemies[index];
-          let damage = targetAttackPower(ally, enemy.hp, H, enemyType);
+          let damage = targetAttackPower(ally, enemy.hp, H, enemyType) * bonus;
+          if (!normal && ally.trait === 'zeus' && traitRandom() < CHARACTERS.zeus.bossChance)
+            damage *= CHARACTERS.zeus.bossDamage;
           if (ally.jkFirstStrike && !enemy.jkHitBy.has(event.id)) {
             damage *= CHARACTERS.jk.firstStrike;
             enemy.jkHitBy.add(event.id);
@@ -245,6 +260,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
           enemy.hp -= damage;
           if (enemy.hp <= 0) {
             kills++;
+            if (zeus) ally.zeusKills++;
             enemy.alive = false;
             livingEnemies--;
             enemy.token++;
@@ -276,6 +292,8 @@ function createMoncolleSimulation(rules, fullAccuracy) {
           ally.hp -= enemyDamage * (1-ally.reduction);
           if (ally.hp <= 0) {
             deaths++;
+            ally.zeusKills = 0;
+            if (ally.trait === 'hera') livingHera--;
             ally.alive = false;
             ally.waitingForSpawn = false;
             livingAllies--;
@@ -290,6 +308,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
         if (event.token !== ally.token) continue;
         ally.alive = true;
         livingAllies++;
+        if (ally.trait === 'hera') livingHera++;
         ally.hp = ally.max;
         ally.pos = random() * 10;
         ally.target = nearest(enemies, ally.pos);
@@ -406,7 +425,7 @@ function createMoncolleSimulation(rules, fullAccuracy) {
     return { gemRows, feedRows, combinedRows };
   }
 
-  return { normalHitChance, stageOpeningDamage, fieldOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, foodYield, attackPower, targetAttackPower };
+  return { normalHitChance, stageOpeningDamage, fieldOpeningDamage, rankStages, gemMultiplier, stageCount: HP.length, MODEL, BASE_HOURLY, estimate, getCalibration, partyBonus, foodRates, foodYield, attackPower, targetAttackPower, heraFactor, zeusFactor };
 }
 
 if (typeof module === 'object' && module.exports) module.exports = createMoncolleSimulation;

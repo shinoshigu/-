@@ -163,7 +163,7 @@ function fieldClearTimes(units,rules,simulation){
         u.next+=u.period;
         // Field attacks always land. Only attackers join the boss's target list.
         u.targeted=true;
-        let hit=simulation.targetAttackPower(u,left,boss.hp);
+        let hit=simulation.targetAttackPower(u,left,boss.hp)*simulation.heraFactor(u,living);
         if(u.character==='jk' && u.firstStrike){
           hit*=rules.CHARACTERS.jk.firstStrike;
           u.firstStrike=false;
@@ -210,7 +210,10 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const pool=rules.gear.inventory(inventory.spares,true);
   const arms=pool.filter(g=>g.kind==='arm').flatMap(g=>Array(Math.min(g.qty,size)).fill(g.ticks)).slice(0,size);
   const side=i=>i.catalogId==='mikon'?1:i.catalogId==='ponja'?-1:0;
-  const candidates=roster.sort((a,b)=>Math.abs(side(a))-Math.abs(side(b))).map(item=>{
+  // Process Hera first so a second copy can boost the first without
+  // reweighting any unrelated contributions. Further copies never stack.
+  const order=i=>i.catalogId==='hera' ? -1 : Math.abs(side(i));
+  const candidates=roster.sort((a,b)=>order(a)-order(b)).map(item=>{
     const sign=side(item);
     const variants=[{paired:false,unit:resolve([item])[0]}];
     if(sign){
@@ -225,7 +228,7 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const maxCount=Math.min(size-fixedSlots+required.length,roster.length);
   for(let count=sevenMonsters?size:Math.max(1,required.length);count<=maxCount;count++){
     const states=Array.from({length:count+1},()=>new Map());
-    states[0].set('start',[{used:0,mask:0,balance:0,extra:0,worn:0,early:0,late:0,choices:[]}]);
+    states[0].set('start',[{used:0,mask:0,balance:0,extra:0,worn:0,heras:0,early:0,late:0,choices:[]}]);
     // All copies can wear one bracelet. Only the strongest count are useful.
     const limit=Math.min(count,arms.length);
     for(const {item,sign,variants,cost} of candidates){
@@ -250,10 +253,14 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
               if(j>0 && arms[j]===arms[j-1] && !(prev.mask & (1<<(j-1))))continue;
               const mask=j<0?prev.mask:prev.mask|(1<<j);
               const factor=j<0?1:(100+arms[j])/100;
-              const key=used+'|'+mask+'|'+balance+'|'+extra;
+              const heras=prev.heras+Number(item.catalogId==='hera');
+              const aura=1+rules.CHARACTERS.hera.stageBonus;
+              const adjust=heras===2 && prev.heras===1 ? aura : 1;
+              const boost=prev.heras ? aura : 1;
+              const key=used+'|'+mask+'|'+balance+'|'+extra+'|'+heras;
               retainRates(states[n+1],key,{
                 used,mask,balance,extra,worn:prev.worn+(j>=0?1:0),
-                early:prev.early+early*factor,late:prev.late+late*factor,
+                heras,early:prev.early*adjust+early*factor*boost,late:prev.late*adjust+late*factor*boost,
                 choices:[...prev.choices,{item,paired,arm:arms[j]}]
               });
             }
@@ -272,7 +279,10 @@ function recommendFieldParty(items,{rules,simulation,size,slotCost,sevenMonsters
   const defense=pool.filter(g=>g.kind==='heart'||g.kind==='shield');
   const chosen=rules.gear.allocate(team,defense,resolve(team),u=>u.power);
   const units=resolve(chosen);
-  const rates=units.map(u=>fieldRates(u,simulation));
+  const rates=units.map(u=>{
+    const {early,late}=fieldRates(u,simulation), factor=simulation.heraFactor(u,units);
+    return {early:early*factor,late:late*factor};
+  });
   const early=rates.reduce((sum,r)=>sum+r.early,0);
   const late=rates.reduce((sum,r)=>sum+r.late,0);
   const overall=fieldScore({early,late});
@@ -289,8 +299,8 @@ async function recommendOwnedParty(items, options) {
   const { estimate, rankStages, gemMultiplier, foodRates, stageCount, MODEL } = simulation;
   const { rebirth, skill, premiumRate } = settings;
   const resolve = party => rules.resolveParty(party.map(item => item || { category: 'normal' }));
-  const damage=unit=>(unit.character==='tsukuyomi'?3:1)*unit.power/rules.stageAttackPeriod(unit);
-  const combatScore = party => party.reduce((sum, unit) => sum+damage(unit), 0);
+  const damage=unit=>(rules.CHARACTERS[unit.character]?.targets || 1)*unit.power/rules.stageAttackPeriod(unit);
+  const combatScore = party => party.reduce((sum, unit) => sum+damage(unit)*simulation.heraFactor(unit,party), 0);
   const inventory=collectionInventory(items,options.spares,rules);
   const {required,used:fixedSlots,message}=requiredStageSlots(inventory.roster,size,slotCost,sevenMonsters);
   if(message)return {message};

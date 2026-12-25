@@ -63,7 +63,7 @@ function initializeCatalogPicker(container, entriesFor, label, getSlot, selectEn
       icon.width = icon.height = 32;
       icon.alt = '';
       icon.loading = 'lazy';
-      icon.src = new URL(entry.id+'.png?v=2.8.6',icons).href;
+      icon.src = new URL(entry.id+'.png?v=2.9.0',icons).href;
       icon.onerror = () => icon.remove();
       option.append(icon, label(entry));
       list.append(option);

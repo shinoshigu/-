@@ -17,7 +17,7 @@ function addGrowthShortcuts(container){
 }
 
 function createRosterView(rules,store={}){
-  const rosterVersion='2.8.6';
+  const rosterVersion='2.9.0';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
@@ -39,6 +39,45 @@ function createRosterView(rules,store={}){
     image.addEventListener('error', () => { image.hidden = true; });
     frame.append(fallback, image);
     return frame;
+  }
+
+  function partyCard({character:c, index, width = 1, power}) {
+    const {t} = moncolleLocale;
+    const {CATALOG_BY_ID, MUTATIONS, supportsLimitBreak, formatStat} = rules;
+    const manual = c.category === 'manual';
+    const entry = CATALOG_BY_ID[manual ? c.manualCharacter : c.catalogId];
+    const name = (manual && c.manualName.trim()) || (entry ? plainName(entry) : t('手動入力'));
+    const card = element('li', 'stage-member');
+    card.style.gridColumn = 'span ' + width;
+    const meta = element('div', 'stage-member-meta');
+    meta.append(element('span', 'stage-member-slot', width === 2 ? (index+1)+'–'+(index+2) : index+1));
+    if (c.mutation !== 'normal' && MUTATIONS[c.category]?.[c.mutation]) {
+      meta.append(element('span', 'stage-member-form', t(MUTATIONS[c.category][c.mutation][0])));
+    }
+    if (supportsLimitBreak(c.category) && Number(c.limitBreak) > 0) {
+      meta.append(element('span', 'stage-member-lb', t('{0}凸', c.limitBreak)));
+    }
+    const portrait = entry ? icon(entry) : element('span', 'roster-icon', '?');
+    const details = element('div', 'stage-member-details');
+    const equipment = rules.gear.combat(c.gear);
+    for (const kind of rules.gear.combatKinds) {
+      const slot = element('span', 'stage-member-gear');
+      const item = equipment.find(g => g.kind === kind);
+      if (item) {
+        const image = gearUI.picture(kind);
+        image.alt = image.title = gearUI.summary(item);
+        slot.append(image);
+      }
+      details.append(slot);
+    }
+    details.append(element('span', 'stage-member-level', 'Lv' + c.level));
+    const attack = element('strong', 'stage-member-power', formatStat(power, 'bag'));
+    attack.setAttribute('aria-label', t('攻撃 {0}', attack.textContent));
+    const arm = element('span', '', '💪');
+    arm.setAttribute('aria-hidden', 'true');
+    attack.prepend(arm);
+    card.append(meta, element('strong', 'stage-member-name', name), portrait, details, attack);
+    return card;
   }
 
   function fieldTimes(rows){
@@ -63,7 +102,7 @@ function createRosterView(rules,store={}){
       'Both sides always hit. Allies start at full HP and strike at 0s, then at individual intervals. Every ~1.43s the boss hits allies who have attacked it. Allies revive after 5s and are assumed safe until they attack again. Enemy ATK is estimated from HP bars. Travel is excluded.')));
     return panel;
   }
-  return {element,icon,plainName,rosterVersion,fieldTimes};
+  return {element,icon,plainName,rosterVersion,fieldTimes,partyCard};
 }
 
 function initializeMoncolleRoster(rules, store, onApplied) {

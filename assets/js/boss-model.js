@@ -6,7 +6,7 @@
     gomera:40, nyarowin:50, kabochild:50, doppa:50, awakenedNyarowin:60,
     charlotte:60, kyonshina:62, mikon:62, ponja:62, nyantaClaus:64, winter:68, santaW25:69,
     yamata:70, lovril:70, jk:71, ayatsuritch:72, kubinight:73, kingNidra:76, typeZero:80,
-    tsukuyomi:81,
+    tsukuyomi:81, hera:81, zeus:81,
   });
   function hpByPlayers(soloHp, addedPlayerPercent) {
     const addedPlayerHp = soloHp * addedPlayerPercent / 100;
@@ -25,6 +25,18 @@
     hpByPlayers(1_720_000,100.5),
     hpByPlayers(5_062_500,91),
   ];
+  // 12/25 solo screenshots. Extrapolate extra players from Tsukuyomi until measured.
+  function weekdayBoss(name,en,solo,vote,advancedDamage) {
+    const highestDamage=8500;
+    // Blue, Green, Red, Gold and Rainbow. Percentages before ticket traits.
+    const tickets=[[70,23,6,0.98,0.02],[50,32,15.3,2.67,0.03],
+      [30,35,29.1,5.86,0.04],[10,25,50,14.95,0.05]];
+    return {name,en,highestDamage,stepDown:advancedDamage/highestDamage,damageEstimated:true,votePlayers:1,
+      difficulties:difficulties.map(({name,en},i)=>({
+        name,en,hp:hpByPlayers(solo[i],[100,100,100.5,91][i]),
+        estimated:[false,true,true,true],voteThreshold:vote[i] ?? null,tickets:tickets[i],
+      }))};
+  }
   const bosses = {
     typeZero: {name:'タイプ・ゼロ', en:'Type-ZERO', difficulties, highestDamage:3700, votePlayers:3},
     tsukuyomi: {
@@ -35,6 +47,8 @@
         estimated: [false,index !== 3,true,false],
       })),
     },
+    hera:weekdayBoss('ヘラ','Hera',[260000,750000,3100000,10908000],[3549,8334,30000],2850),
+    zeus:weekdayBoss('ゼウス','Zeus',[320000,1000000,7500000,12877500],[4110,10605,42840],5000),
   };
   const attackInterval = 2;
   const pairedRainbowNo = 72;
@@ -74,11 +88,23 @@
   function resolveParty(chars, rules) {
     const paired = rules.pairedSlots(chars);
     const trioActive = hasTrueTrio(chars.slice(0, rules.BOSS_MODEL.charactersPerPlayer));
-    return chars.map((slot, i) => {
+    const rows = chars.map((slot, i) => {
       const entry = rules.CATALOG_BY_ID[slot.catalogId];
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
       return characterStats(entry,slot,paired.has(i),breaks,trioActive);
     });
+    return openingTraits(rows,chars,rules,true);
+  }
+  // Vote totals always use the unmodified attacks.
+  function openingTraits(rows,slots,rules,enabled) {
+    if (!enabled) return rows;
+    const {hera,zeus}=rules.CHARACTERS;
+    rows.forEach((row,i)=>{
+      if (slots[i].catalogId==='zeus') row.expected*=1+zeus.bossChance*(zeus.bossDamage-1);
+      if (slots.some((s,j)=>i!==j && s.catalogId==='hera' && rows[j].hp>0))
+        row.expected*=1+hera.bossBonus;
+    });
+    return rows;
   }
   function raidParty(slots, rules, team, traitsEnabled=true) {
     const trioActive = traitsEnabled && hasTrueTrio(slots);
@@ -96,13 +122,14 @@
     const mikon=pairCandidates('mikon'), ponja=pairCandidates('ponja');
     const count=Math.min(mikon.length,ponja.length);
     const paired=new Set([...mikon.slice(0,count),...ponja.slice(0,count)]);
-    return slots.map((slot,i) => {
+    const rows = slots.map((slot,i) => {
       const entry = rules.CATALOG_BY_ID[slot.catalogId];
       const breaks = rules.supportsLimitBreak(entry?.category) ? bounded(slot.limitBreak,0,10) : 0;
       const row = characterStats(entry,slot,traitsEnabled && paired.has(i),breaks,trioActive);
       const trait = rules.CHARACTERS[entry?.character]?.trait || 'none';
       return {...row, team, slot:i, trait, trueTrio:trioActive && Object.hasOwn(trioEquivalents, entry?.id), evade:breaks*rules.BOSS_MODEL.dodgePerLimitBreak};
     });
+    return openingTraits(rows,slots,rules,traitsEnabled);
   }
   function totals(rows) {
     // The vote screen adds the individually rounded attacks. Keep full precision for damage.

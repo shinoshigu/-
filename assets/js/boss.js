@@ -11,10 +11,10 @@
   const bossProfile=()=>M.bosses[state.boss];
   const bossSettings=()=>state.bossSettings[state.boss];
   const defaultBossSettings=profile=>({
-    highestDamage:profile.highestDamage, stepDown:defaults.stepDown, specialFactor:defaults.specialFactor, overrides:{},
+    highestDamage:profile.highestDamage, stepDown:profile.stepDown ?? defaults.stepDown, specialFactor:defaults.specialFactor, overrides:{},
   });
   let rules,state,activeTeam=0,activeDifficulty=M.difficulties.length-1,currentJob,jobKey='',reports=[],strategies=[],timedReports=[],timer,worker,workerUrl='';
-  let invalidateRoster;
+  let invalidateRoster, partyView;
   const refreshRoster = () => window.dispatchEvent(new Event('moncolle-roster-state'));
   function label(e){return rules.catalogLabel(e,moncolleLocale.language);}
   function normalize(c){
@@ -48,6 +48,14 @@
   function renderBossControls() {
     $('raid-boss').replaceChildren(...Object.entries(M.bosses).map(([id, profile])=>new Option(title(profile),id)));
     $('raid-boss').value=state.boss;
+    const rows=bossProfile().difficulties;
+    $('raid-reference').hidden=!rows[0].tickets;
+    if (rows[0].tickets) {
+      const labels=en()?['Difficulty','DPS','Blue','Green','Red','Gold','Rainbow']:['難易度','推奨DPS','青','緑','赤','金','虹'];
+      $('raid-rates').innerHTML='<thead><tr>'+labels.map(s=>'<th scope="col">'+s+'</th>').join('')+'</tr></thead><tbody>'+
+        rows.map(d=>'<tr><th scope="row">'+title(d)+'</th><td>'+(d.voteThreshold===null?'???':fmt(d.voteThreshold))+'</td>'+
+          d.tickets.map(rate=>'<td>'+rate+'%</td>').join('')+'</tr>').join('')+'</tbody>';
+    }
     for (const key of bossDamageFields) $(key).value=bossSettings()[key];
   }
   function duration(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60),v=s%60;return en()?`${h?h+'h ':''}${m?m+'m ':''}${v}s`:`${h?h+'時間 ':''}${m?m+'分 ':''}${v}秒`;}
@@ -90,6 +98,28 @@
       warn.textContent = tr('変異補正は暫定','Variant estimate');
       el.append(warn);
     }
+
+    // In raids every monster, including Tsukuyomi, occupies one of three slots.
+    const {partyCard, element} = partyView;
+    const card = partyCard({character:slot, index, power:bag});
+    const stats = element('dl', 'raid-member-stats');
+    for (const [name, value] of [[tr('ボス攻撃力','Boss ATK'), row.attack], [tr('ボスHP','Boss HP'), row.hp]]) {
+      const stat = element('div');
+      stat.append(element('dt', '', name), element('dd', '', fmt(value)));
+      stats.append(stat);
+    }
+    card.append(stats);
+    return card;
+  }
+  function renderRaidParty(rows, hasJK) {
+    const slots = teamSlots(activeTeam);
+    const cards = rows.map((row,i) => renderCharacter(slots[i],row,i,hasJK)).filter(Boolean);
+    $('raid-party-preview').hidden = !cards.length;
+    $('raid-preview-title').textContent = state.players === 1 ? t('現在の編成')
+      : tr(teamName(activeTeam)+'の編成', activeTeam === 0 ? 'Your party' : teamName(activeTeam)+'’s party');
+    $('raid-preview-count').textContent = cards.length + '/' + slots.length + tr('枠',' slots');
+    $('raid-preview-power').textContent = fmt(M.totals(rows).attack);
+    $('raid-preview-cards').replaceChildren(...cards);
   }
 function teamSlots(index) {return index===0 ? state.chars : state.allies[index-1];}
 
@@ -143,6 +173,7 @@ function buildJob(parties,other) {
     traits:{healInterval:traits.lovril.interval,healFraction:traits.lovril.bossHeal,jkDodge:traits.jk.teamDodge,
       orochiChance:.5,kingChance:traits.kingNidra.chance,kingFactor:traits.kingNidra.damage,
       lowThreshold:traits.typeZero.hpThreshold,lowFactor:traits.typeZero.damage,
+      heraBonus:traits.hera.bossBonus,zeusChance:traits.zeus.bossChance,zeusDamage:traits.zeus.bossDamage,
       tsukuyomiLifeSteal:traits.tsukuyomi.bossLifeSteal},
     otherDps:other,allyDice:Array(state.players-1).fill('random'),
     rollTargets:parties.map((rows,i)=>rows.some(row=>row.attack>0 && row.hp>0)?state.rollTargets[i]:null),
@@ -373,7 +404,7 @@ function startForecast(job,key) {
     step();
   };
   try {
-    let url='../assets/js/boss-battle.js?v=2.8.6';
+    let url='../assets/js/boss-battle.js?v=2.9.0';
     if (location.protocol==='file:') {
       workerUrl=URL.createObjectURL(new Blob([createBossBattle.toString(),'\n',runBossWorker.toString(),'\nself.onmessage=runBossWorker;'],{type:'text/javascript'}));
       url=workerUrl;
@@ -497,7 +528,7 @@ function update() {
   $('other').disabled=!knownEmpty;
   const other=knownEmpty?state.other:0;
   const active=parties[activeTeam], hasJK=active.some(row=>row.trait==='jk')&&state.flags.traits;
-  active.forEach((row,i)=>renderCharacter(teamSlots(activeTeam)[i],row,i,hasJK));
+  renderRaidParty(active, hasJK);
   const ticketBonus = $('ticket-bonus');
   const ticketTrait = rules.CHARACTERS.nyantaClaus;
   ticketBonus.hidden = !(state.flags.traits && active.some(row => row.trait === ticketTrait.trait));
@@ -517,9 +548,12 @@ function update() {
   $('roster-raid-scope').textContent = tr(bossName + ' · ' + state.players + '人 · 最大3体',
     bossName + ' · ' + state.players + ' player(s) · Up to 3 monsters');
   $('vote-guide').hidden=state.players!==profile.votePlayers||!own.attack;
-  const vote=profile.difficulties.filter(d=>own.attack>=d.voteThreshold).at(-1);
+  const vote=profile.difficulties.filter(d=>Number.isFinite(d.voteThreshold) && own.attack>=d.voteThreshold).at(-1);
   const beginner=fmt(profile.difficulties[0].voteThreshold);
-  $('vote-guide').textContent=vote?tr(`${profile.votePlayers}人時の投票画面で満たす推奨DPSは「${vote.name}」（${fmt(vote.voteThreshold)}）までです。`,`Voting reference for ${profile.votePlayers} players: up to ${vote.en} (${fmt(vote.voteThreshold)}).`):tr(`${profile.votePlayers}人時の初級推奨DPSは${beginner}です。`,`Beginner voting reference for ${profile.votePlayers} players: ${beginner}.`);
+  const playersLabel=profile.votePlayers===1?'solo':profile.votePlayers+'-player';
+  $('vote-guide').textContent=vote?tr(`${profile.votePlayers}人時の投票画面で満たす推奨DPSは「${vote.name}」（${fmt(vote.voteThreshold)}）までです。`,`Your party meets the ${playersLabel} voting recommendation for ${vote.en} (${fmt(vote.voteThreshold)}).`):tr(`${profile.votePlayers}人時の初級推奨DPSは${beginner}です。`,`The ${playersLabel} Beginner recommendation is ${beginner}.`);
+  if (profile.difficulties.at(-1).voteThreshold===null)
+    $('vote-guide').textContent+=tr(' 最高の推奨DPSは未公開です。',' The Highest requirement is hidden.');
   const job=buildJob(parties,other);
   const key=JSON.stringify(job);
   if (jobKey!==key) {
@@ -534,7 +568,9 @@ function update() {
   function catalogInput(el,commit){const c=teamSlots(activeTeam)[+el.dataset.i],e=match(c,el.value);c.catalogId=e?.id||'';if(commit&&e)el.value=label(e);update();}
   try{
     let data;if(location.protocol==='file:'){await new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='../assets/data/characters.local.js';s.onload=resolve;s.onerror=()=>reject(Error('characters.local.js'));document.head.append(s);});data=window.moncolleLocalCatalog;}else{const r=await fetch('../assets/data/characters.json',{cache:'no-cache'});if(!r.ok)throw Error('characters.json HTTP '+r.status);data=await r.json();}
-    rules=createMoncolleCharacters(data);state={settingsVersion:4,chars:Array.from({length:3},blank),players:1,other:0,boss:'typeZero',
+    rules=createMoncolleCharacters(data);
+    partyView=createRosterView(rules,{iconBase:'../icon/'});
+    state={settingsVersion:4,chars:Array.from({length:3},blank),players:1,other:0,boss:'typeZero',
       bossSettings:Object.fromEntries(Object.entries(M.bosses).map(([id,profile])=>[id,defaultBossSettings(profile)])),
       allies:Array.from({length:3},()=>Array.from({length:3},blank)),
       allyRosters:[[],[],[]],allyGear:[[],[],[]],
@@ -621,7 +657,7 @@ function update() {
       input.addEventListener('change',()=>{
         const settings=bossDamageFields.includes(k) ? bossSettings() : state;
         const value=k==='trials'?Number(input.value):input.valueAsNumber, previous=settings[k];
-        if (k==='stepDown' && input.value==='' && !input.validity.badInput) settings.stepDown=defaults.stepDown;
+        if (k==='stepDown' && input.value==='' && !input.validity.badInput) settings.stepDown=bossProfile().stepDown ?? defaults.stepDown;
         else if (input.checkValidity() && Number.isFinite(value) && (k!=='stepDown'||value>0)) settings[k]=value;
         input.value=settings[k];
         if (k==='target' && settings[k]!==previous) {

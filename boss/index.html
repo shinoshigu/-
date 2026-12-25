@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>ボス戦計算機 v2.8.6</title>
-  <script defer src="../assets/js/locale.js?v=2.8.6"></script>
-  <link rel="stylesheet" href="../assets/css/style.css?v=2.8.6">
-  <link rel="stylesheet" href="../assets/css/boss.css?v=2.8.6">
-  <link rel="stylesheet" href="../assets/css/roster.css?v=2.8.6">
-  <link rel="stylesheet" href="../assets/css/equipment.css?v=2.8.6">
-  <script defer src="../assets/js/equipment.js?v=2.8.6"></script>
-  <script defer src="../assets/js/equipment-ui.js?v=2.8.6"></script>
+  <title>ボス戦計算機 v2.9.0</title>
+  <script defer src="../assets/js/locale.js?v=2.9.0"></script>
+  <link rel="stylesheet" href="../assets/css/style.css?v=2.9.0">
+  <link rel="stylesheet" href="../assets/css/boss.css?v=2.9.0">
+  <link rel="stylesheet" href="../assets/css/roster.css?v=2.9.0">
+  <link rel="stylesheet" href="../assets/css/equipment.css?v=2.9.0">
+  <script defer src="../assets/js/equipment.js?v=2.9.0"></script>
+  <script defer src="../assets/js/equipment-ui.js?v=2.9.0"></script>
 </head>
 <body>
 <main class="wrap">
@@ -22,7 +22,7 @@
     <select id="language" aria-label="日本語 / English"><option value="ja" lang="ja">日本語</option><option value="en" lang="en">English</option></select>
   </nav>
   <section class="panel">
-    <h1>ボス戦計算機 <span class="version">v2.8.6</span></h1>
+    <h1>ボス戦計算機 <span class="version">v2.9.0</span></h1>
     <p class="muted" data-en="Enter up to three monsters per player to compare clear chances, dice multipliers and clear times.">自分の編成を入力すると、難易度ごとの勝率・必要な出目倍率・討伐時間が分かります。</p>
   </section>
   <section class="panel">
@@ -85,6 +85,14 @@
       </details>
     </section>
   </section>
+  <section class="panel stage-party" id="raid-party-preview" aria-labelledby="raid-preview-title" hidden>
+    <div class="stage-party-heading">
+      <h2 id="raid-preview-title"></h2>
+      <span class="party-count" id="raid-preview-count"></span>
+      <span class="stage-party-total"><span data-en="Total boss ATK">ボス攻撃力合計</span> <strong id="raid-preview-power"></strong></span>
+    </div>
+    <ol class="party-cards" id="raid-preview-cards"></ol>
+  </section>
   <section class="panel" id="party-stats">
     <h2 data-en="Party DPS">編成のDPS</h2>
       <div class="stats boss-summary">
@@ -101,6 +109,11 @@
     </div>
     <p class="goal-help" data-en="Select a minimum multiplier to hold, then optionally enter the roll on which it first appears. Roll 1 is at the start, roll 2 at 10s. Leave the roll numbers blank for a recommended deadline.">目標出目は、引いたら維持する最低倍率です。倍率を選ぶと、初めてその倍率以上が出る回も指定できます。1回目は開幕、2回目は10秒後です。回数を空欄にすると、おすすめの期限を表示します。</p>
     <div class="field boss-select"><label for="raid-boss" data-en="Boss">ボス選択</label><select id="raid-boss"></select></div>
+    <details id="raid-reference" hidden>
+      <summary data-en="Solo voting requirements and ticket rates">ソロの推奨DPSとチケット確率</summary>
+      <div class="reference-scroll"><table id="raid-rates"></table></div>
+      <p class="muted" data-en="One ticket per victory. Rates shown before traits. Solo HP comes from one fight per difficulty. Extra players use Tsukuyomi’s scaling. Damage is estimated from HP bars for Advanced and Highest, then extrapolated for lower tiers.">勝利ごとにチケット1枚。確率は特性適用前です。ソロHPは各難易度1戦の実測で、2人以上はツクヨミの増加率を仮定。被ダメージは上級・最高のHPバーから推定し、初級・中級は同じ比率で計算しています。</p>
+    </details>
     <div id="difficulty-tabs" role="tablist" aria-label="難易度 / Difficulty"></div>
     <div id="results" role="tabpanel" tabindex="0"></div>
     <p id="recommend" class="muted" role="status"></p>
@@ -124,6 +137,7 @@
         <label><input type="checkbox" id="heal" checked><span data-en="Healing">回復</span></label>
       </div>
       <details class="boss-hp"><summary data-en="Adjust boss HP for this player count">現在の人数のボスHPを調整</summary><div class="grid boss-hp-grid" id="hp-fields"></div><button type="button" id="reset-hp" data-en="Restore default HP">HPを初期値に戻す</button></details>
+      <p class="muted" data-en="Hera boosts other members of her own party by 5% while alive. Multiple boosts are assumed not to stack. Zeus rolls a 10% chance of triple damage per attack. Neither effect changes voting DPS.">ヘラは生存中、自分以外の同じ参加者の味方を5%強化すると仮定し、重複は数えません。ゼウスは攻撃ごとに10%でダメージ3倍を抽選します。どちらも投票DPSには加算しません。</p>
       <p class="muted" id="damage-rule" data-en="Each step down from Highest multiplies normal damage by the selected factor. Boss HP depends on the boss, difficulty and player count.">通常被ダメージは最高を基準に、難易度が1段下がるごとに指定の倍率を掛けて推定します。ボスHPはボス・難易度・参加人数で切り替わります。</p>
       <p class="muted" data-en="The boss hits everyone every 6 seconds in a normal, normal, special cycle. Specials deal twice normal damage by default. Special evasion is provisional. Allies attack every 2 seconds. Simultaneous knockouts count as unresolved.">ボスは6秒ごとに通常・通常・SPの順で全体攻撃します。SPは初期設定で通常の2倍です。SP回避は暫定です。味方は2秒ごとに攻撃し、同時に全滅・討伐した場合は未判定にします。</p>
       <p class="muted" data-en="Each limit break adds 2 percentage points of evasion. A surviving JK adds 5 points to their own party. A surviving Labril heals their own surviving party for 5% of max HP every 30 seconds, after damage. These auras do not stack. Base evasion is assumed zero.">1凸につき回避率が2ポイント上がります。生存中のJKは自チームに5ポイント加算し、ラブリルは30秒ごとに被弾処理の後、自チームの生存者を最大HPの5%回復します。どちらも重複なし、基礎回避率は暫定0%です。</p>
@@ -132,12 +146,12 @@
     </details>
   </section>
 </main>
-<script defer src="../assets/js/catalog-picker.js?v=2.8.6"></script>
-<script defer src="../assets/js/characters.js?v=2.8.6"></script>
-<script defer src="../assets/js/boss-model.js?v=2.8.6"></script>
-<script defer src="../assets/js/boss-battle.js?v=2.8.6"></script>
-<script defer src="../assets/js/roster-model.js?v=2.8.6"></script>
-<script defer src="../assets/js/roster.js?v=2.8.6"></script>
-<script defer src="../assets/js/boss-roster.js?v=2.8.6"></script>
-<script defer src="../assets/js/boss.js?v=2.8.6"></script>
+<script defer src="../assets/js/catalog-picker.js?v=2.9.0"></script>
+<script defer src="../assets/js/characters.js?v=2.9.0"></script>
+<script defer src="../assets/js/boss-model.js?v=2.9.0"></script>
+<script defer src="../assets/js/boss-battle.js?v=2.9.0"></script>
+<script defer src="../assets/js/roster-model.js?v=2.9.0"></script>
+<script defer src="../assets/js/roster.js?v=2.9.0"></script>
+<script defer src="../assets/js/boss-roster.js?v=2.9.0"></script>
+<script defer src="../assets/js/boss.js?v=2.9.0"></script>
 </body></html>

@@ -1040,7 +1040,7 @@ function initializeMoncolleImageImport(api) {
     const message = [
       ['画像から{0}体を編成に反映しました。', applied],
       ['要確認の{0}枠は元の入力のままです。下の編成欄で確認してください。', review],
-      ['ツクヨミの2枠ルールにより{0}体は反映できませんでした。', skipped],
+      ['2枠キャラの影響で{0}体は反映できませんでした。', skipped],
     ].filter(([,count]) => count > 0);
     if (!message.length) message.push(['編成に反映できるキャラを読み取れませんでした。']);
     setStatusParts(message);

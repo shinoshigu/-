@@ -53,14 +53,19 @@ test('図鑑を並べ替えても保存済みIDと通常キャラの基礎値が
 test('伝説と幻の攻撃間隔を反映したステージ63の戦闘結果', () => {
   // Keep the original combat timing fixture independent of the December pair buff.
   const original = party.map(c=>c.truePair ? {...c,power:c.power/1.2,hp:c.hp/1.2} : c);
-  const result = simulation.estimate(63, original, 3, 120, 4);
+  // Keep the pre-12/25 three-target fixture. The live five-target catalog is tested separately.
+  const old = structuredClone(data);
+  old.traits.kubinight.targets = 3;
+  const legacy = createSimulation(createCharacters(old));
+  const result = legacy.estimate(63, original, 3, 120, 4);
   assert.equal(Math.round(result.kills * 360), 88);
   assert.equal(Math.round(result.deaths * 360), 16);
   assert.equal(Math.round(result.jkBoostsPerSecond * 360), 44);
   assert.equal(result.kingProcRate, null);
   assert.equal(result.allyHitRate, 0.5865451997196917);
   assert.equal(result.enemyHitRate, 0.644878706199461);
-  assert.deepEqual(result, simulation.estimate(63, original, 3, 120, 4));
+  assert.deepEqual(result, legacy.estimate(63, original, 3, 120, 4));
+  assert.equal(Math.round(simulation.estimate(63, original, 3, 120, 4).kills * 360), 126);
 });
 
 const tank = { power: 1, hp: 1e30, type: 'normal', character: 'none' };

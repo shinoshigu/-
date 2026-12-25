@@ -57,6 +57,21 @@
       "label": "サンタムW-25（ボス戦でニャンタクロース・ウィンターと共闘すると3体の真の力が解放）",
       "trait": "trio"
     },
+    "hera": {
+      "label": "ヘラ（生存中、他の味方の攻撃力が通常戦で+10%／ボス戦で+5%）",
+      "trait": "hera",
+      "stageBonus": 0.1,
+      "bossBonus": 0.05
+    },
+    "zeus": {
+      "label": "ゼウス（通常戦は最大4体同時攻撃・撃破ごとに攻撃力+10%、最大3倍、ダウンで解除／ボス戦は10%でダメージ3倍）",
+      "trait": "zeus",
+      "targets": 4,
+      "perKill": 0.1,
+      "cap": 3,
+      "bossChance": 0.1,
+      "bossDamage": 3
+    },
     "tsukuyomi": {
       "label": "ツクヨミ（通常戦は3体同時攻撃・HP半分以下の敵に3倍ダメージ／ボス戦は与ダメージの1%を自己回復）",
       "trait": "tsukuyomi",
@@ -103,9 +118,9 @@
       "bossHeal": 0.05
     },
     "kubinight": {
-      "label": "クビナイト（最大3体同時攻撃）",
+      "label": "クビナイト（最大5体同時攻撃）",
       "trait": "multi",
-      "targets": 3
+      "targets": 5
     },
     "jk": {
       "label": "JK（通常初撃2倍／BOSS時は自チーム全員の回避率+5%）",
@@ -936,6 +951,22 @@
       "category": "boss",
       "availability": "ボス報酬限定",
       "character": "tsukuyomi"
+    },
+    {
+      "id": "hera",
+      "name": "ヘラ",
+      "nameEn": "Hera",
+      "category": "boss",
+      "availability": "ボス報酬限定",
+      "character": "hera"
+    },
+    {
+      "id": "zeus",
+      "name": "ゼウス",
+      "nameEn": "Zeus",
+      "category": "boss",
+      "availability": "ボス報酬限定",
+      "character": "zeus"
     }
   ]
 }
