@@ -629,9 +629,9 @@ function initializeMoncolleStage(rules) {
     window.dispatchEvent(new Event('moncolle-roster-state'));
   });
   $('download').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify({ version: '2.9.0', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify({ version: '2.9.1', ...state, spareGear:spareStorage.get() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = url; a.download = 'moncolle-calculator-v2.9.0-settings.json'; a.click();
+    a.href = url; a.download = 'moncolle-calculator-v2.9.1-settings.json'; a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   });
   $('load').addEventListener('click', () => $('file').click());

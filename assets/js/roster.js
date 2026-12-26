@@ -17,7 +17,7 @@ function addGrowthShortcuts(container){
 }
 
 function createRosterView(rules,store={}){
-  const rosterVersion='2.9.0';
+  const rosterVersion='2.9.1';
   const plainName = entry => moncolleLocale.language === 'en' ? entry.nameEn || entry.name : entry.name;
   function element(tag, className, value) {
     const node = document.createElement(tag);
